@@ -647,3 +647,23 @@ def test_list_currencies(make_client, requests_seen):
     assert client.utility.list_currencies() == ["EUR", "USD"]
     assert requests_seen[0].method == "GET"
     assert requests_seen[0].url.path.endswith("/utility/currencies")
+
+
+def test_render_pricing_table_returns_html_and_keeps_default_accept(make_client, requests_seen):
+    html = "<table><tr><td>Basic</td></tr></table>"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/PricingTable/render"):
+            return httpx.Response(200, text=html, headers={"Content-Type": "text/html;charset=UTF-8"}, request=request)
+        return httpx.Response(200, json=envelope("Product", {"number": "P-1"}), request=request)
+
+    client = make_client(handler)
+    assert client.licensing_models.render_pricing_table("M 1") == html
+    req = requests_seen[0]
+    assert req.method == "GET"
+    assert req.headers["Accept"] == "text/html"
+    assert req.url.params["productModuleNumber"] == "M 1"
+    assert req.url.path == "/core/v2/rest/licensingmodel/PricingTable/render"
+
+    client.products.get("P-1")
+    assert requests_seen[1].headers["Accept"] == "application/json"

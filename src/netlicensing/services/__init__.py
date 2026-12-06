@@ -5,6 +5,7 @@ from netlicensing.services.bundle import BundleService
 from netlicensing.services.license import LicenseService
 from netlicensing.services.license_template import LicenseTemplateService
 from netlicensing.services.licensee import LicenseeService
+from netlicensing.services.licensing_model import LicensingModelService
 from netlicensing.services.notification import NotificationService
 from netlicensing.services.payment_method import PaymentMethodService
 from netlicensing.services.product import ProductService
@@ -19,6 +20,7 @@ __all__ = [
     "LicenseService",
     "LicenseTemplateService",
     "LicenseeService",
+    "LicensingModelService",
     "NotificationService",
     "PaymentMethodService",
     "ProductModuleService",

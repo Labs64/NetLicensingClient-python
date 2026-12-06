@@ -42,6 +42,7 @@ from netlicensing.models import (
     ValidationResult,
     VatMode,
 )
+from netlicensing.services import LicensingModelService
 
 __all__ = [
     "ApiKeyRole",
@@ -54,6 +55,7 @@ __all__ = [
     "Licensee",
     "LicenseeSecretMode",
     "LicensingModel",
+    "LicensingModelService",
     "NetLicensing",
     "NetLicensingAuthError",
     "NetLicensingClient",
