@@ -72,7 +72,7 @@ public `demo:demo` account (see [demo/README.md](demo/README.md)).
 Every list call takes `page`, `items`, `sort_order` and `sort_direction`; `iterate()` walks all pages. Entities are
 Pydantic models; vendor-defined custom properties are kept in `model_extra`. Every operation of the
 [NetLicensing OpenAPI spec](https://netlicensing.io/NetLicensing-API/v2.x/netlicensing.yaml) is implemented except
-the deprecated `GET` form of validate; see [docs/spec-coverage.md](docs/spec-coverage.md).
+the deprecated `GET` form of validate.
 
 ## Error handling
 
@@ -91,8 +91,7 @@ except NetLicensingError as error:  # network, HTTP, validation and signature er
     print("failed:", error)
 ```
 
-Idempotent requests are retried with backoff and `Retry-After`; writes are never retried on a status code. Details:
-[docs/errors-and-retries.md](docs/errors-and-retries.md).
+Idempotent requests are retried with backoff and `Retry-After`; writes are never retried on a status code. Errors derive from `NetLicensingError` (`netlicensing.exceptions`).
 
 ## Configuration
 
@@ -108,13 +107,40 @@ Constructor arguments win over environment variables, which win over the default
 | `NETLICENSING_VERIFY` | `true` (TLS verification) |
 
 `NETLICENSING_VENDOR_NUMBER` is read into the config as well. To share a connection pool or add a transport, pass
-`http_client=` or `transport=` ([docs/sync-async.md](docs/sync-async.md)).
+`http_client=` or `transport=`.
 
 ## Signed validation responses
 
-`client.validate(..., public_key=PEM)` requests XML, verifies the XML-DSig signature against your vendor public key
-and parses only the signed content; `verify_validation_file()` does the same offline for a stored response. Always
-pin the public key. See [docs/xmldsig.md](docs/xmldsig.md) for what is and is not verified.
+NetLicensing can sign validation responses ([how signing works](https://netlicensing.io/wiki/signing-the-response)).
+The client verifies the XML-DSig signature locally, so a tampered or forged response is never trusted.
+
+1. Create a key pair and register the API key with the private key as described in the wiki
+   (`openssl genrsa -out private.pem 2048`, `openssl rsa -in private.pem -pubout -out public.pem`).
+2. Install the extra: `pip install "netlicensing-client[xmldsig]"`.
+3. Pass the **public** key to `validate`. The client asks for `application/xml`, verifies the signature and parses
+   only the signed content:
+
+```python
+from pathlib import Path
+
+from netlicensing import NetLicensingClient, NetLicensingSignatureError
+
+public_key = Path("public.pem").read_bytes()
+
+with NetLicensingClient(api_key="...") as client:
+    try:
+        result = client.validate("my-licensee", product_number="P-1", public_key=public_key)
+    except NetLicensingSignatureError:
+        ...  # unsigned, tampered or signed with another key: treat as not licensed
+```
+
+A stored response can be checked offline with `netlicensing.xmldsig.verify_validation_file(xml, public_key)`;
+`AsyncNetLicensingClient.validate` takes the same `public_key=` argument.
+
+What is verified: exactly one enveloped signature (RSA-SHA1 as produced by NetLicensing, RSA-SHA256 or
+ECDSA-SHA256) over the whole document, with C14N 1.0 and SHA-1/SHA-256 digests, against the key you pass. DOCTYPE and
+entities are refused. Always pin the public key: `trust_inline_key=True` verifies against the key inside the response,
+which proves integrity but not origin, and is meant for diagnostics only.
 
 ## References
 

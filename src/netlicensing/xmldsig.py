@@ -15,8 +15,7 @@ The verifier accepts exactly what NetLicensing produces plus the documents of th
   ``ds:X509Certificate`` in ``ds:KeyInfo``. The certificate is not checked against any trust anchor,
   expiry or revocation: inline mode proves integrity, not origin.
 
-Everything else is refused with :class:`~netlicensing.exceptions.NetLicensingSignatureError`. See
-``docs/xmldsig.md``.
+Everything else is refused with :class:`~netlicensing.exceptions.NetLicensingSignatureError`.
 """
 
 from __future__ import annotations

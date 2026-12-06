@@ -5,7 +5,7 @@
 * Fork the repo
 * Check out a feature or bug branch
 * Add your changes
-* Update the documentation and `CHANGELOG.md` when behaviour changes
+* Update the documentation when behaviour changes
 * Submit a pull request to upstream repo
 * Add a description of your changes
 * Ensure tests, lint and type checks pass
@@ -36,8 +36,7 @@ To run the optional live integration tests against the NetLicensing demo account
 NETLICENSING_LIVE_DEMO=1 pytest tests/live -q
 ```
 
-The public `demo:demo` account is shared and throttles writes; see [docs/testing.md](docs/testing.md)
-before running the live suite.
+The public `demo:demo` account is shared and throttles writes, so run the live suite sparingly.
 
 ## Lint and type checks
 
@@ -54,7 +53,7 @@ mypy
 Releases are published from GitHub Actions; do not upload by hand.
 
 1. Update `version` in `pyproject.toml` and `src/netlicensing/_version.py` (a test asserts they
-   match), and add a `CHANGELOG.md` entry.
+   match).
 2. Run `scripts/test-all.sh`, `ruff check .`, `ruff format --check .`, `mypy`,
    `python -m build` and `twine check dist/*`.
 3. Open and merge the release PR, then publish a GitHub Release whose tag is `v<version>`
