@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from netlicensing.models import ValidationParameters, ValidationResult
 
@@ -15,7 +14,7 @@ if TYPE_CHECKING:
 class ValidationService:
     """Convenience wrapper for licensee validation endpoints."""
 
-    def __init__(self, client: "NetLicensingClient") -> None:
+    def __init__(self, client: NetLicensingClient) -> None:
         self.client = client
 
     def validate(

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from enum import Enum
-import json
 from typing import Any, TypeVar
 
 from pydantic import Field
@@ -35,7 +35,7 @@ class NetLicensingResponse(NetLicensingModel):
     pagination: dict[str, Any] = Field(default_factory=dict)
 
     @classmethod
-    def from_payload(cls, payload: Mapping[str, Any] | None) -> "NetLicensingResponse":
+    def from_payload(cls, payload: Mapping[str, Any] | None) -> NetLicensingResponse:
         payload = payload or {}
         infos_raw = _ensure_list(_dig(payload, "infos", "info"))
         items_obj = payload.get("items") if isinstance(payload, Mapping) else {}

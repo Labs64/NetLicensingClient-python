@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
-import json
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
@@ -25,7 +25,9 @@ class NetLicensingModel(BaseModel):
         return serialize_form(self, exclude=exclude)
 
 
-def serialize_form(data: NetLicensingModel | Mapping[str, Any] | None, *, exclude: set[str] | None = None) -> dict[str, FormValue]:
+def serialize_form(
+    data: NetLicensingModel | Mapping[str, Any] | None, *, exclude: set[str] | None = None
+) -> dict[str, FormValue]:
     """Convert model or mapping data into form values accepted by NetLicensing."""
 
     if data is None:

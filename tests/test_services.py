@@ -1,17 +1,19 @@
 from __future__ import annotations
 
-import pytest
 import httpx
+import pytest
 
+from netlicensing import ApiKeyRole, LicenseType, TokenType
 from tests.conftest import envelope, form_body, page_envelope, validation_envelope
-from netlicensing import LicenseType, TokenType, ApiKeyRole
 
 
 def test_product_service_get_list_create_update_delete(make_client, requests_seen):
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if request.method == "GET" and path.endswith("/product/P-1"):
-            return httpx.Response(200, json=envelope("Product", {"number": "P-1", "active": True, "name": "One"}), request=request)
+            return httpx.Response(
+                200, json=envelope("Product", {"number": "P-1", "active": True, "name": "One"}), request=request
+            )
         if request.method == "GET" and path.endswith("/product"):
             return httpx.Response(
                 200,
@@ -20,10 +22,14 @@ def test_product_service_get_list_create_update_delete(make_client, requests_see
             )
         if request.method == "POST" and path.endswith("/product"):
             body = form_body(request)
-            return httpx.Response(200, json=envelope("Product", {"number": body["number"], "active": body["active"]}), request=request)
+            return httpx.Response(
+                200, json=envelope("Product", {"number": body["number"], "active": body["active"]}), request=request
+            )
         if request.method == "POST" and path.endswith("/product/P-1"):
             body = form_body(request)
-            return httpx.Response(200, json=envelope("Product", {"number": "P-1", "name": body["name"], "active": True}), request=request)
+            return httpx.Response(
+                200, json=envelope("Product", {"number": "P-1", "name": body["name"], "active": True}), request=request
+            )
         if request.method == "DELETE":
             return httpx.Response(204, request=request)
         raise AssertionError(f"unexpected request {request.method} {request.url}")
@@ -145,14 +151,24 @@ def test_bundle_obtain_returns_created_licenses(make_client):
 # Licensee service – create / update / transfer
 # ---------------------------------------------------------------------------
 
+
 def test_licensee_service_create_and_update(make_client, requests_seen):
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         body = form_body(request)
         if request.method == "POST" and path.endswith("/licensee"):
-            return httpx.Response(200, json=envelope("Licensee", {"number": body["number"], "active": body["active"], "productNumber": body["productNumber"]}), request=request)
+            return httpx.Response(
+                200,
+                json=envelope(
+                    "Licensee",
+                    {"number": body["number"], "active": body["active"], "productNumber": body["productNumber"]},
+                ),
+                request=request,
+            )
         if request.method == "POST" and path.endswith("/licensee/CUST-1"):
-            return httpx.Response(200, json=envelope("Licensee", {"number": "CUST-1", "name": body["name"]}), request=request)
+            return httpx.Response(
+                200, json=envelope("Licensee", {"number": "CUST-1", "name": body["name"]}), request=request
+            )
         raise AssertionError(f"unexpected {request.method} {request.url}")
 
     client = make_client(handler)
@@ -179,14 +195,28 @@ def test_licensee_transfer(make_client, requests_seen):
 # License service – create / update / delete
 # ---------------------------------------------------------------------------
 
+
 def test_license_service_create_and_update(make_client, requests_seen):
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         body = form_body(request)
         if request.method == "POST" and path.endswith("/license"):
-            return httpx.Response(200, json=envelope("License", {"number": body["number"], "licenseeNumber": body["licenseeNumber"], "licenseTemplateNumber": body["licenseTemplateNumber"]}), request=request)
+            return httpx.Response(
+                200,
+                json=envelope(
+                    "License",
+                    {
+                        "number": body["number"],
+                        "licenseeNumber": body["licenseeNumber"],
+                        "licenseTemplateNumber": body["licenseTemplateNumber"],
+                    },
+                ),
+                request=request,
+            )
         if request.method == "POST" and path.endswith("/license/L-1"):
-            return httpx.Response(200, json=envelope("License", {"number": "L-1", "name": body.get("name", "")}), request=request)
+            return httpx.Response(
+                200, json=envelope("License", {"number": "L-1", "name": body.get("name", "")}), request=request
+            )
         if request.method == "DELETE":
             return httpx.Response(204, request=request)
         raise AssertionError(f"unexpected {request.method} {request.url}")
@@ -207,12 +237,17 @@ def test_license_service_create_and_update(make_client, requests_seen):
 # License template service – update / delete
 # ---------------------------------------------------------------------------
 
+
 def test_license_template_update_and_delete(make_client):
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         body = form_body(request)
         if request.method == "POST" and path.endswith("/licensetemplate/LT-1"):
-            return httpx.Response(200, json=envelope("LicenseTemplate", {"number": "LT-1", "name": body.get("name", ""), "active": "true"}), request=request)
+            return httpx.Response(
+                200,
+                json=envelope("LicenseTemplate", {"number": "LT-1", "name": body.get("name", ""), "active": "true"}),
+                request=request,
+            )
         if request.method == "DELETE":
             return httpx.Response(204, request=request)
         raise AssertionError(f"unexpected {request.method} {request.url}")
@@ -227,14 +262,28 @@ def test_license_template_update_and_delete(make_client):
 # Product module service – create / update / delete
 # ---------------------------------------------------------------------------
 
+
 def test_product_module_service_create_update_delete(make_client):
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         body = form_body(request)
         if request.method == "POST" and path.endswith("/productmodule"):
-            return httpx.Response(200, json=envelope("ProductModule", {"number": body["number"], "productNumber": body["productNumber"], "licensingModel": body["licensingModel"]}), request=request)
+            return httpx.Response(
+                200,
+                json=envelope(
+                    "ProductModule",
+                    {
+                        "number": body["number"],
+                        "productNumber": body["productNumber"],
+                        "licensingModel": body["licensingModel"],
+                    },
+                ),
+                request=request,
+            )
         if request.method == "POST" and path.endswith("/productmodule/MOD-1"):
-            return httpx.Response(200, json=envelope("ProductModule", {"number": "MOD-1", "name": body.get("name", "")}), request=request)
+            return httpx.Response(
+                200, json=envelope("ProductModule", {"number": "MOD-1", "name": body.get("name", "")}), request=request
+            )
         if request.method == "DELETE":
             return httpx.Response(204, request=request)
         raise AssertionError(f"unexpected {request.method} {request.url}")
@@ -242,7 +291,10 @@ def test_product_module_service_create_update_delete(make_client):
     client = make_client(handler)
 
     from netlicensing import LicensingModel
-    mod = client.product_modules.create(product_number="P-1", number="MOD-1", name="Module", licensing_model=LicensingModel.SUBSCRIPTION)
+
+    mod = client.product_modules.create(
+        product_number="P-1", number="MOD-1", name="Module", licensing_model=LicensingModel.SUBSCRIPTION
+    )
     assert mod.number == "MOD-1"
     assert mod.product_number == "P-1"
 
@@ -256,13 +308,18 @@ def test_product_module_service_create_update_delete(make_client):
 # Token service – API key token / list / delete
 # ---------------------------------------------------------------------------
 
+
 def test_token_create_api_key_token(make_client, requests_seen):
     def handler(request: httpx.Request) -> httpx.Response:
         body = form_body(request)
         assert body["tokenType"] == "APIKEY"
         assert body["apiKeyRole"] == "ROLE_APIKEY_LICENSEE"
         assert body["licenseeNumber"] == "CUST-1"
-        return httpx.Response(200, json=envelope("Token", {"number": "AK-1", "tokenType": "APIKEY", "apiKeyRole": "ROLE_APIKEY_LICENSEE"}), request=request)
+        return httpx.Response(
+            200,
+            json=envelope("Token", {"number": "AK-1", "tokenType": "APIKEY", "apiKeyRole": "ROLE_APIKEY_LICENSEE"}),
+            request=request,
+        )
 
     client = make_client(handler)
     token = client.tokens.create_api_key_token(api_key_role=ApiKeyRole.LICENSEE, licensee_number="CUST-1")
@@ -274,7 +331,9 @@ def test_token_list_and_delete(make_client, requests_seen):
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if request.method == "GET" and path.endswith("/token"):
-            return httpx.Response(200, json=page_envelope("Token", [{"number": "T-1", "tokenType": "SHOP"}]), request=request)
+            return httpx.Response(
+                200, json=page_envelope("Token", [{"number": "T-1", "tokenType": "SHOP"}]), request=request
+            )
         if request.method == "DELETE":
             return httpx.Response(204, request=request)
         raise AssertionError(f"unexpected {request.method} {request.url}")
@@ -290,19 +349,31 @@ def test_token_list_and_delete(make_client, requests_seen):
 # Transaction service – create / update / delete raises
 # ---------------------------------------------------------------------------
 
+
 def test_transaction_create_and_update(make_client):
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         body = form_body(request)
         if request.method == "POST" and path.endswith("/transaction"):
-            return httpx.Response(200, json=envelope("Transaction", {"number": "TRX-1", "status": body["status"], "active": "true"}), request=request)
+            return httpx.Response(
+                200,
+                json=envelope("Transaction", {"number": "TRX-1", "status": body["status"], "active": "true"}),
+                request=request,
+            )
         if request.method == "POST" and path.endswith("/transaction/TRX-1"):
-            return httpx.Response(200, json=envelope("Transaction", {"number": "TRX-1", "status": body.get("status", "CLOSED"), "active": "true"}), request=request)
+            return httpx.Response(
+                200,
+                json=envelope(
+                    "Transaction", {"number": "TRX-1", "status": body.get("status", "CLOSED"), "active": "true"}
+                ),
+                request=request,
+            )
         raise AssertionError(f"unexpected {request.method} {request.url}")
 
     client = make_client(handler)
 
     from netlicensing import TransactionStatus
+
     txn = client.transactions.create(status=TransactionStatus.PENDING)
     assert txn.number == "TRX-1"
     assert txn.status == TransactionStatus.PENDING
@@ -326,10 +397,15 @@ def test_transaction_delete_raises():
 # Payment method service – update / errors for create+delete
 # ---------------------------------------------------------------------------
 
+
 def test_payment_method_update(make_client):
     def handler(request: httpx.Request) -> httpx.Response:
         body = form_body(request)
-        return httpx.Response(200, json=envelope("PaymentMethod", {"number": "PAYPAL", "active": body.get("active", "true")}), request=request)
+        return httpx.Response(
+            200,
+            json=envelope("PaymentMethod", {"number": "PAYPAL", "active": body.get("active", "true")}),
+            request=request,
+        )
 
     client = make_client(handler)
     pm = client.payment_methods.update("PAYPAL", active=True)
@@ -353,14 +429,30 @@ def test_payment_method_create_and_delete_raise():
 # Bundle service – create / update
 # ---------------------------------------------------------------------------
 
+
 def test_bundle_create_and_update(make_client):
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         body = form_body(request)
         if request.method == "POST" and path.endswith("/bundle"):
-            return httpx.Response(200, json=envelope("Bundle", {"number": body["number"], "name": body["name"], "licenseTemplateNumbers": body["licenseTemplateNumbers"]}), request=request)
+            return httpx.Response(
+                200,
+                json=envelope(
+                    "Bundle",
+                    {
+                        "number": body["number"],
+                        "name": body["name"],
+                        "licenseTemplateNumbers": body["licenseTemplateNumbers"],
+                    },
+                ),
+                request=request,
+            )
         if request.method == "POST" and path.endswith("/bundle/B-1"):
-            return httpx.Response(200, json=envelope("Bundle", {"number": "B-1", "name": body.get("name", ""), "active": "true"}), request=request)
+            return httpx.Response(
+                200,
+                json=envelope("Bundle", {"number": "B-1", "name": body.get("name", ""), "active": "true"}),
+                request=request,
+            )
         raise AssertionError(f"unexpected {request.method} {request.url}")
 
     client = make_client(handler)
@@ -377,21 +469,29 @@ def test_bundle_create_and_update(make_client):
 # Notification service – create / update / delete
 # ---------------------------------------------------------------------------
 
+
 def test_notification_service_crud(make_client):
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         body = form_body(request)
         if request.method == "POST" and path.endswith("/notification"):
-            return httpx.Response(200, json=envelope("Notification", {"number": body.get("number", "N-1"), "name": body.get("name", "")}), request=request)
+            return httpx.Response(
+                200,
+                json=envelope("Notification", {"number": body.get("number", "N-1"), "name": body.get("name", "")}),
+                request=request,
+            )
         if request.method == "POST" and path.endswith("/notification/N-1"):
-            return httpx.Response(200, json=envelope("Notification", {"number": "N-1", "name": body.get("name", "")}), request=request)
+            return httpx.Response(
+                200, json=envelope("Notification", {"number": "N-1", "name": body.get("name", "")}), request=request
+            )
         if request.method == "DELETE":
             return httpx.Response(204, request=request)
         raise AssertionError(f"unexpected {request.method} {request.url}")
 
     client = make_client(handler)
 
-    from netlicensing import Notification, NotificationProtocol, NotificationEvent
+    from netlicensing import NotificationProtocol
+
     notification = client.notifications.create(number="N-1", name="My Hook", protocol=NotificationProtocol.WEBHOOK)
     assert notification.name == "My Hook"
 
@@ -405,10 +505,15 @@ def test_notification_service_crud(make_client):
 # Utility service – list_countries / list_license_types / list_licensing_models
 # ---------------------------------------------------------------------------
 
+
 def test_utility_list_countries(make_client):
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path.endswith("/utility/countries")
-        return httpx.Response(200, json=page_envelope("Country", [{"code": "DE", "name": "Germany", "vatPercent": "19.00", "isEu": "true"}]), request=request)
+        return httpx.Response(
+            200,
+            json=page_envelope("Country", [{"code": "DE", "name": "Germany", "vatPercent": "19.00", "isEu": "true"}]),
+            request=request,
+        )
 
     client = make_client(handler)
     countries = client.utility.list_countries()
@@ -478,9 +583,14 @@ def test_utility_list_licensing_models(make_client):
 # iterate() helper
 # ---------------------------------------------------------------------------
 
+
 def test_iterate_yields_all_items(make_client):
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json=page_envelope("Product", [{"number": "P-1"}, {"number": "P-2"}, {"number": "P-3"}]), request=request)
+        return httpx.Response(
+            200,
+            json=page_envelope("Product", [{"number": "P-1"}, {"number": "P-2"}, {"number": "P-3"}]),
+            request=request,
+        )
 
     client = make_client(handler)
     numbers = [p.number for p in client.products.iterate()]

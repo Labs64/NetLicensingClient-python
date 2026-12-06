@@ -2,7 +2,17 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from netlicensing.models import Bundle, License, Licensee, LicenseTemplate, LicensingModel, Notification, NotificationEvent, NotificationProtocol, Product, ProductDiscount, ValidationParameters
+from netlicensing.models import (
+    Bundle,
+    License,
+    Licensee,
+    LicenseTemplate,
+    Notification,
+    NotificationEvent,
+    Product,
+    ProductDiscount,
+    ValidationParameters,
+)
 from netlicensing.models.entities import ProductModuleValidation, ValidationResult
 from netlicensing.models.pagination import Page
 from netlicensing.models.response import model_from_response, validation_from_response

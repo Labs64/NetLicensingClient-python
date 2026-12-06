@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import os
-from typing import Mapping
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
 DEFAULT_BASE_URL = "https://go.netlicensing.io/core/v2/rest"
 DEFAULT_TIMEOUT = 30.0
@@ -51,7 +51,7 @@ class NetLicensingConfig:
         retry_backoff: float | None = None,
         verify: bool | None = None,
         headers: Mapping[str, str] | None = None,
-    ) -> "NetLicensingConfig":
+    ) -> NetLicensingConfig:
         """Build configuration from explicit arguments and environment defaults."""
 
         return cls(

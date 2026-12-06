@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 import time
+from collections.abc import Mapping
 from typing import Any
 
 import httpx
@@ -121,7 +121,7 @@ class NetLicensingClient:
         if self._owns_http_client:
             self._http.close()
 
-    def __enter__(self) -> "NetLicensingClient":
+    def __enter__(self) -> NetLicensingClient:
         return self
 
     def __exit__(self, exc_type, exc, traceback) -> None:  # type: ignore[no-untyped-def]

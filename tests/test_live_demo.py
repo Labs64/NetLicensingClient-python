@@ -6,7 +6,6 @@ import pytest
 
 from netlicensing import ApiKeyRole, NetLicensingClient
 
-
 pytestmark = pytest.mark.integration
 
 

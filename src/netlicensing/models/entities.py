@@ -110,7 +110,7 @@ class ProductDiscount(NetLicensingModel):
     amount_percent: Decimal | None = Field(default=None, alias="amountPercent")
 
     @model_validator(mode="after")
-    def _check_amount(self) -> "ProductDiscount":
+    def _check_amount(self) -> ProductDiscount:
         if self.amount_fix is not None and self.amount_percent is not None:
             raise ValueError("amount_fix and amount_percent cannot both be set")
         return self

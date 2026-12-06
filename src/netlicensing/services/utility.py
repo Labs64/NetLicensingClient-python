@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from netlicensing.models import Country, Page
-from netlicensing.models.response import item_to_dict, page_from_response, NetLicensingResponse
+from netlicensing.models.response import NetLicensingResponse, item_to_dict, page_from_response
 
 
 class UtilityService:

@@ -16,7 +16,10 @@ def envelope(item_type: str, properties: dict[str, object], *, ttl: str | None =
             "item": [
                 {
                     "type": item_type,
-                    "property": [{"name": key, "value": str(value).lower() if isinstance(value, bool) else str(value)} for key, value in properties.items()],
+                    "property": [
+                        {"name": key, "value": str(value).lower() if isinstance(value, bool) else str(value)}
+                        for key, value in properties.items()
+                    ],
                     "list": [],
                 }
             ]
@@ -80,7 +83,9 @@ def requests_seen() -> list[httpx.Request]:
 
 
 @pytest.fixture
-def make_client(requests_seen: list[httpx.Request]) -> Callable[[Callable[[httpx.Request], httpx.Response]], NetLicensingClient]:
+def make_client(
+    requests_seen: list[httpx.Request],
+) -> Callable[[Callable[[httpx.Request], httpx.Response]], NetLicensingClient]:
     def factory(handler: Callable[[httpx.Request], httpx.Response]) -> NetLicensingClient:
         def transport_handler(request: httpx.Request) -> httpx.Response:
             requests_seen.append(request)
