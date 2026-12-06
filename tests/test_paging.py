@@ -54,3 +54,14 @@ def test_list_invalid_sort_direction(make_client):
     client = make_client(_paged_handler([[]]))
     with pytest.raises(ValueError):
         client.products.list(sort_direction="up")
+
+
+def test_iterate_stops_on_empty_page_even_if_has_next(make_client, requests_seen):
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = page_envelope("Product", [])
+        payload["items"]["hasnext"] = "true"  # type: ignore[index]
+        return httpx.Response(200, json=payload, request=request)
+
+    client = make_client(handler)
+    assert list(client.products.iterate(page_size=2)) == []
+    assert len(requests_seen) == 1

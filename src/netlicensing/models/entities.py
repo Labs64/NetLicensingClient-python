@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Any
+from typing import Any, ClassVar
 
 from pydantic import AliasChoices, Field, field_validator, model_validator
 
@@ -182,6 +182,8 @@ class Licensee(NetLicensingModel):
 
 
 class LicenseTemplate(NetLicensingModel):
+    read_only_properties: ClassVar[frozenset[str]] = frozenset({"productModuleName"})
+
     active: bool | None = None
     number: str | None = None
     name: str | None = None
@@ -199,6 +201,8 @@ class LicenseTemplate(NetLicensingModel):
 
 
 class License(NetLicensingModel):
+    read_only_properties: ClassVar[frozenset[str]] = frozenset({"price", "currency", "productModuleNumber"})
+
     active: bool | None = None
     number: str | None = None
     name: str | None = None
@@ -216,6 +220,8 @@ class License(NetLicensingModel):
 
 
 class Token(NetLicensingModel):
+    read_only_properties: ClassVar[frozenset[str]] = frozenset({"oAuth"})
+
     active: bool | None = None
     number: str | None = None
     expiration_time: datetime | None = Field(default=None, alias="expirationTime")
@@ -240,6 +246,8 @@ class Token(NetLicensingModel):
 
 
 class Transaction(NetLicensingModel):
+    read_only_properties: ClassVar[frozenset[str]] = frozenset({"dateCreated", "dateClosed", "paymentMethod"})
+
     active: bool | None = None
     number: str | None = None
     status: TransactionStatus | str | None = None
@@ -271,6 +279,8 @@ class PaymentMethod(NetLicensingModel):
 
 
 class Bundle(NetLicensingModel):
+    read_only_properties: ClassVar[frozenset[str]] = frozenset({"productNumber"})
+
     active: bool | None = None
     number: str | None = None
     name: str | None = None

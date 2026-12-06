@@ -105,7 +105,7 @@ class ResourceService(Generic[ModelT]):
         while True:
             result = self.list(filter, page=page_number, items=page_size, params=params, **query)
             yield from result.items
-            if not result.has_next:
+            if not result.items or not result.has_next:
                 return
             page_number += 1
 
