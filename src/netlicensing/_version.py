@@ -1,3 +1,8 @@
-"""Single source of truth for the package version (checked against ``pyproject.toml`` by the tests)."""
+"""Package version: read from the installed distribution metadata, which is derived from the git tag."""
 
-__version__ = "1.0.0"
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    __version__ = version("netlicensing-client")
+except PackageNotFoundError:  # pragma: no cover - running from a source tree that was never installed
+    __version__ = "0+unknown"

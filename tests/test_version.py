@@ -1,15 +1,14 @@
-"""The version is written in two places for packaging reasons; keep them equal."""
+"""The version comes from the installed metadata (git tag); the package must expose exactly that."""
 
 from __future__ import annotations
 
-import tomllib
-from pathlib import Path
+from importlib.metadata import version
+
+from packaging.version import Version
 
 import netlicensing
 
-PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
 
-
-def test_pyproject_version_matches_package_version() -> None:
-    version = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]["version"]
-    assert version == netlicensing.__version__
+def test_package_version_is_the_distribution_version() -> None:
+    assert netlicensing.__version__ == version("netlicensing-client")
+    Version(netlicensing.__version__)  # a valid PEP 440 version

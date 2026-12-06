@@ -1,4 +1,5 @@
-# Publishes the package to PyPI when a version tag (1.2.3, 1.2.3-rc.1) is pushed, then creates the GitHub Release.
+# Release = push a version tag (1.2.3, 1.2.3-rc.1). The tag IS the version (hatch-vcs); nothing else to edit.
+# Publishes to PyPI, then creates the GitHub Release.
 # ``workflow_dispatch`` runs the same checks and build, but publishes nothing (dry run).
 #
 # PyPI Trusted Publisher (pypi.org -> project -> Publishing) must match exactly:
@@ -27,6 +28,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # hatch-vcs derives the version from git tags
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -55,6 +58,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # hatch-vcs derives the version from the git tag
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -64,29 +69,23 @@ jobs:
       - name: Install build tools
         run: pip install --upgrade pip && pip install build twine packaging
 
-      - name: Check that the tag matches the package version
-        if: github.ref_type == 'tag'
-        run: |
-          python - <<'PY'
-          import os
-          import tomllib
-
-          from packaging.version import Version
-
-          with open("pyproject.toml", "rb") as fh:
-              version = tomllib.load(fh)["project"]["version"]
-          tag = os.environ["GITHUB_REF_NAME"]
-          # PEP 440 normalisation: tag 1.2.3-rc.1 equals package version 1.2.3rc1.
-          if Version(tag.removeprefix("v")) != Version(version):
-              raise SystemExit(f"tag {tag!r} does not match package version {version!r}")
-          print("tag and version agree:", version)
-          PY
-
       - name: Build distribution
         run: python -m build
 
       - name: Check distribution metadata
         run: twine check dist/*
+
+      - name: Tag and built version agree
+        if: github.ref_type == 'tag'
+        run: |
+          python - <<'PY'
+          import glob, os
+          from packaging.version import Version
+          wheel = glob.glob("dist/*.whl")[0]
+          built = wheel.split("-")[1]
+          assert Version(built) == Version(os.environ["GITHUB_REF_NAME"]), (built, os.environ["GITHUB_REF_NAME"])
+          print("publishing", built)
+          PY
 
       - name: Store the distribution
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

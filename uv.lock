@@ -980,7 +980,6 @@ wheels = [
 
 [[package]]
 name = "netlicensing-client"
-version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
@@ -994,6 +993,7 @@ dev = [
     { name = "lxml" },
     { name = "lxml-stubs" },
     { name = "mypy" },
+    { name = "packaging" },
     { name = "pytest" },
     { name = "pytest-asyncio", version = "1.5.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.16'" },
     { name = "pytest-asyncio", version = "2.0.0a1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.16'" },
@@ -1011,12 +1011,14 @@ xmldsig = [
 [package.metadata]
 requires-dist = [
     { name = "build", marker = "extra == 'dev'", specifier = ">=1.2" },
+    { name = "cryptography", marker = "extra == 'dev'", specifier = ">=42" },
     { name = "cryptography", marker = "extra == 'xmldsig'", specifier = ">=42" },
     { name = "httpx", specifier = ">=0.25,<1" },
+    { name = "lxml", marker = "extra == 'dev'", specifier = ">=5.1" },
     { name = "lxml", marker = "extra == 'xmldsig'", specifier = ">=5.1" },
     { name = "lxml-stubs", marker = "extra == 'dev'", specifier = ">=0.5" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.8" },
-    { name = "netlicensing-client", extras = ["xmldsig"], marker = "extra == 'dev'" },
+    { name = "packaging", marker = "extra == 'dev'", specifier = ">=23" },
     { name = "pydantic", specifier = ">=2.5,<3" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },

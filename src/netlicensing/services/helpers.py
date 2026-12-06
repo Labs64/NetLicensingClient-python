@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote
 
+from netlicensing.exceptions import NetLicensingValidationError
 from netlicensing.models.base import FormValue, NetLicensingModel, serialize_form
 
 
@@ -38,7 +39,11 @@ def clean_params(params: Mapping[str, Any] | None = None, **extra: Any) -> dict[
 def quote_segment(value: str) -> str:
     """Percent-encode a caller-supplied value for use as a single URL path segment."""
 
-    encoded = quote(str(value), safe="")
+    text = str(value)
+    if not text.strip():
+        # ``GET /product/`` is the list endpoint: an empty number must never silently turn into one.
+        raise NetLicensingValidationError("an entity number must not be empty")
+    encoded = quote(text, safe="")
     if encoded and set(encoded) == {"."}:
         return encoded.replace(".", "%2E")
     return encoded

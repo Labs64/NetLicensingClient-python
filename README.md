@@ -55,8 +55,29 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+### Server integrations: one pool, many API keys
+
+Clients are cheap and carry their own credentials, while the connection pool can be shared. A multi-tenant service
+(for example an MCP server whose API key changes per request) passes one `httpx.AsyncClient` to short-lived clients;
+the pool needs no `base_url` or `auth`, and an injected pool is never closed by the client:
+
+```python
+import httpx
+
+from netlicensing import AsyncNetLicensingClient
+
+pool = httpx.AsyncClient(limits=httpx.Limits(max_connections=50))
+
+
+async def validate(api_key: str, licensee: str) -> bool:
+    client = AsyncNetLicensingClient(api_key=api_key, http_client=pool)
+    return (await client.validate(licensee, {"productNumber": "P-1"})).is_valid()
+```
+
+Errors carry `status_code`, `error_id`, `infos` and `retry_after` (see `netlicensing.exceptions`).
+
 Without credentials, `python demo/app.py lifecycle` runs a full create / validate / clean-up round trip against the
-public `demo:demo` account (see [demo/README.md](demo/README.md)).
+public `demo:demo` account (see [demo/README.md](https://github.com/Labs64/NetLicensingClient-python/blob/master/demo/README.md)).
 
 ## Features
 
@@ -152,13 +173,13 @@ which proves integrity but not origin, and is meant for diagnostics only.
 
 ## How to Contribute
 
-Everyone is welcome to [contribute](CONTRIBUTING.md). Once you are done, send a pull request and check the
+Everyone is welcome to [contribute](https://github.com/Labs64/NetLicensingClient-python/blob/master/CONTRIBUTING.md). Once you are done, send a pull request and check the
 [CI status](https://github.com/Labs64/NetLicensingClient-python/actions). For bugs, questions and discussions use
 [GitHub Issues](https://github.com/Labs64/NetLicensingClient-python/issues).
 
 ## License
 
-Open-source software under the [Apache License Version 2.0](LICENSE).
+Open-source software under the [Apache License Version 2.0](https://github.com/Labs64/NetLicensingClient-python/blob/master/LICENSE).
 
 ---
 

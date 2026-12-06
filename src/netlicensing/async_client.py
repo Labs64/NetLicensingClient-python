@@ -18,6 +18,7 @@ from netlicensing._core import (
     check_response,
     http_client_options,
     next_action,
+    request_kwargs,
 )
 from netlicensing.client import _CLIENT_VERSION
 from netlicensing.config import NetLicensingConfig
@@ -163,11 +164,10 @@ class AsyncNetLicensingClient:
             try:
                 response = await self._http.request(
                     spec.method,
-                    spec.path,
                     params=spec.params,
                     data=spec.data,
                     json=spec.json,
-                    headers=spec.headers,
+                    **request_kwargs(self.config, _CLIENT_VERSION, spec),
                 )
             except httpx.RequestError as exc:
                 decision = next_action(policy, spec, attempt, exc=exc)

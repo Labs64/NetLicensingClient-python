@@ -30,6 +30,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # hatch-vcs derives the version from git tags
 
       - uses: actions/setup-python@v7
         with:
@@ -54,6 +56,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # hatch-vcs derives the version from git tags
 
       - uses: actions/setup-python@v7
         with:
@@ -77,6 +81,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # hatch-vcs derives the version from git tags
 
       - name: "Set up Python ${{ matrix.python-version }}"
         uses: actions/setup-python@v7
@@ -106,6 +112,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # hatch-vcs derives the version from git tags
 
       - uses: actions/setup-python@v7
         with:
@@ -127,6 +135,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # hatch-vcs derives the version from git tags
 
       - uses: actions/setup-python@v7
         with:
@@ -147,11 +157,9 @@ jobs:
           python -m venv wheel-check
           wheel-check/bin/pip install dist/*.whl
           wheel-check/bin/python - <<'PY'
-          import tomllib
           import netlicensing
+          from importlib.metadata import version
 
-          with open("pyproject.toml", "rb") as fh:
-              expected = tomllib.load(fh)["project"]["version"]
-          assert netlicensing.__version__ == expected, (netlicensing.__version__, expected)
+          assert netlicensing.__version__ == version("netlicensing-client")
           print("imported netlicensing", netlicensing.__version__)
           PY

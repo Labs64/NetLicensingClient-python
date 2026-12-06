@@ -50,20 +50,22 @@ mypy
 
 ## Release
 
-Releases are published from GitHub Actions; do not upload by hand.
+One trigger: **push a version tag**. The tag is the version; nothing is edited in the repository.
 
-1. Update `version` in `pyproject.toml` and `src/netlicensing/_version.py` (a test asserts they
-   match).
-2. Run `scripts/test-all.sh`, `ruff check .`, `ruff format --check .`, `mypy`,
-   `python -m build` and `twine check dist/*`.
-3. Open and merge the release PR, then publish a GitHub Release whose tag is `v<version>`
-   (`v1.0.0`). The publish workflow verifies that the tag matches `pyproject.toml`, runs the tests,
-   builds the distribution and publishes to PyPI through OIDC Trusted Publishing.
-4. A manual "Python Client - Publish" run sends the current revision to TestPyPI. Configure the
-   `testpypi` environment and a TestPyPI Trusted Publisher for the repository before using it.
+```bash
+git tag 1.2.0          # or 1.2.0-rc.1 for a pre-release
+git push origin 1.2.0
+```
 
-The PyPI environment must be named `pypi` and have a Trusted Publisher configured for
-`Labs64/NetLicensingClient-python` with workflow `netlicensing-publish-pypi.yml`.
+The "Python Client - Publish" workflow then runs ruff, mypy and the tests, builds the wheel and sdist (the version
+comes from the tag through `hatch-vcs`), publishes to PyPI via OIDC Trusted Publishing and creates the GitHub
+Release with generated notes. Do not upload by hand and do not create the GitHub Release yourself.
+
+Before tagging, run `scripts/test-all.sh`. To rehearse without publishing, start "Python Client - Publish" manually
+(Actions tab): it runs every check and the build but never uploads.
+
+PyPI Trusted Publisher (one-time): owner `Labs64`, repository `NetLicensingClient-python`, workflow
+`netlicensing-publish-pypi.yml`, environment `pypi`.
 
 ## Dependencies
 

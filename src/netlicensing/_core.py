@@ -241,6 +241,23 @@ def http_client_options(config: NetLicensingConfig, client_version: str) -> dict
     }
 
 
+def request_kwargs(config: NetLicensingConfig, client_version: str, spec: RequestSpec) -> dict[str, Any]:
+    """Per-request ``httpx`` arguments: absolute URL, default headers and, when set, this client's credentials.
+
+    Sent with every request instead of living only on the ``httpx`` client, so an injected ``http_client`` (a pool
+    shared by several clients, each with its own API key) needs no ``base_url`` or ``auth`` of its own.
+    """
+
+    kwargs: dict[str, Any] = {
+        "url": f"{config.base_url.rstrip('/')}/{spec.path}",
+        "headers": {**build_default_headers(config, client_version), **(spec.headers or {})},
+    }
+    creds = build_auth(config)
+    if creds:
+        kwargs["auth"] = httpx.BasicAuth(*creds)
+    return kwargs
+
+
 def parse_payload(response: httpx.Response) -> Any:
     """JSON -> object; a NetLicensing XML envelope -> the same dict shape (unverified); anything else -> text."""
 

@@ -24,7 +24,7 @@ This document gives Claude Code everything it needs to navigate, modify, and ext
 ```
 src/netlicensing/
 ├── __init__.py          # All public symbols re-exported here
-├── _version.py          # Single source of truth for __version__ (tested against pyproject.toml)
+├── _version.py          # __version__ read from installed metadata; the version itself is the git tag (hatch-vcs)
 ├── _core.py             # Sans-I/O core: RequestSpec, Call[T], check_response, RetryPolicy, next_action
 ├── client.py            # NetLicensingClient — the sync client
 ├── async_client.py      # AsyncNetLicensingClient — the async twin (same kwargs/services, awaitable)
@@ -74,7 +74,7 @@ tests/
 ├── test_new_fields.py   # Typed spec fields and read-only to_form() exclusions
 ├── test_spec_coverage.py # Every OpenAPI operation maps to a client method
 ├── test_demo.py         # demo/app.py subcommands against MockTransport (incl. lifecycle)
-├── test_version.py      # pyproject.toml version equals netlicensing.__version__
+├── test_version.py      # netlicensing.__version__ equals the installed distribution version
 ├── test_docs_examples.py # Runs the usage examples of docs/architecture.md
 ├── test_xml_envelope.py # XML envelope -> JSON-shaped dict, unsafe XML refused
 ├── test_xmldsig.py      # Java XMLDSigValidatorCustomTest parity + adversarial cases
@@ -436,7 +436,7 @@ Always use the Python snake_case name in service method kwargs; these are transl
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `netlicensing-python-ci.yml` | push / PR to master, weekly schedule, manual | ruff (lint + format), mypy, test matrix 3.12–3.15, wheel import check, Codecov upload; scheduled live demo suite |
-| `netlicensing-publish-pypi.yml` | release published, manual | tag/version check → test → build → PyPI via OIDC Trusted Publisher; manual runs go to TestPyPI |
+| `netlicensing-publish-pypi.yml` | version tag pushed (`1.2.3`), manual dry run | lint/mypy/tests → build (version = tag via hatch-vcs) → PyPI via OIDC Trusted Publisher → GitHub Release; manual runs never publish |
 
 All workflows use `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24=true` to silence Node.js 20 deprecation warnings (remove once action versions ship native Node 24 support).
 
