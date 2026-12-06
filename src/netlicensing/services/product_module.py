@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from netlicensing.models import LicensingModel, ProductModule
+from netlicensing.models import LicensingModel, NodeSecretMode, ProductModule
 from netlicensing.services.base import ResourceService
 
 
@@ -25,6 +25,10 @@ class ProductModuleService(ResourceService[ProductModule]):
         active: bool | None = None,
         name: str | None = None,
         licensing_model: LicensingModel | str | None = None,
+        max_checkout_validity: int | None = None,
+        yellow_threshold: int | None = None,
+        red_threshold: int | None = None,
+        node_secret_mode: NodeSecretMode | str | None = None,
         **custom_properties: Any,
     ) -> ProductModule:
         return self._create_resource(
@@ -34,6 +38,10 @@ class ProductModuleService(ResourceService[ProductModule]):
             active=active,
             name=name,
             licensingModel=licensing_model,
+            maxCheckoutValidity=max_checkout_validity,
+            yellowThreshold=yellow_threshold,
+            redThreshold=red_threshold,
+            nodeSecretMode=node_secret_mode,
             **custom_properties,
         )
 
@@ -44,6 +52,20 @@ class ProductModuleService(ResourceService[ProductModule]):
         *,
         active: bool | None = None,
         name: str | None = None,
+        max_checkout_validity: int | None = None,
+        yellow_threshold: int | None = None,
+        red_threshold: int | None = None,
+        node_secret_mode: NodeSecretMode | str | None = None,
         **custom_properties: Any,
     ) -> ProductModule:
-        return self._update_resource(number, product_module, active=active, name=name, **custom_properties)
+        return self._update_resource(
+            number,
+            product_module,
+            active=active,
+            name=name,
+            maxCheckoutValidity=max_checkout_validity,
+            yellowThreshold=yellow_threshold,
+            redThreshold=red_threshold,
+            nodeSecretMode=node_secret_mode,
+            **custom_properties,
+        )

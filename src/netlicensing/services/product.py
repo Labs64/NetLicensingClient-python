@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
-from netlicensing.models import Product
+from netlicensing.models import LicenseeSecretMode, Product, ProductDiscount, VatMode
 from netlicensing.services.base import ResourceService
+
+
+def _discounts(discount: Sequence[ProductDiscount | str] | None) -> list[str] | None:
+    if discount is None:
+        return None
+    return [d.as_api_value() if isinstance(d, ProductDiscount) else d for d in discount]
 
 
 class ProductService(ResourceService[Product]):
@@ -27,6 +34,9 @@ class ProductService(ResourceService[Product]):
         description: str | None = None,
         licensing_info: str | None = None,
         licensee_auto_create: bool | None = None,
+        licensee_secret_mode: LicenseeSecretMode | str | None = None,
+        vat_mode: VatMode | str | None = None,
+        discount: Sequence[ProductDiscount | str] | None = None,
         **custom_properties: Any,
     ) -> Product:
         return self._create_resource(
@@ -38,6 +48,9 @@ class ProductService(ResourceService[Product]):
             description=description,
             licensingInfo=licensing_info,
             licenseeAutoCreate=licensee_auto_create,
+            licenseeSecretMode=licensee_secret_mode,
+            vatMode=vat_mode,
+            discount=_discounts(discount),
             **custom_properties,
         )
 
@@ -52,6 +65,9 @@ class ProductService(ResourceService[Product]):
         description: str | None = None,
         licensing_info: str | None = None,
         licensee_auto_create: bool | None = None,
+        licensee_secret_mode: LicenseeSecretMode | str | None = None,
+        vat_mode: VatMode | str | None = None,
+        discount: Sequence[ProductDiscount | str] | None = None,
         **custom_properties: Any,
     ) -> Product:
         return self._update_resource(
@@ -63,5 +79,8 @@ class ProductService(ResourceService[Product]):
             description=description,
             licensingInfo=licensing_info,
             licenseeAutoCreate=licensee_auto_create,
+            licenseeSecretMode=licensee_secret_mode,
+            vatMode=vat_mode,
+            discount=_discounts(discount),
             **custom_properties,
         )

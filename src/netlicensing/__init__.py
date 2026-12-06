@@ -16,12 +16,14 @@ from netlicensing.models import (
     ApiKeyRole,
     Bundle,
     Country,
+    DiscountType,
     License,
     Licensee,
     LicenseeSecretMode,
     LicenseTemplate,
     LicenseType,
     LicensingModel,
+    NodeSecretMode,
     Notification,
     NotificationEvent,
     NotificationProtocol,
@@ -30,6 +32,7 @@ from netlicensing.models import (
     Product,
     ProductDiscount,
     ProductModule,
+    TimeVolumePeriod,
     Token,
     TokenType,
     Transaction,
@@ -37,12 +40,14 @@ from netlicensing.models import (
     TransactionStatus,
     ValidationParameters,
     ValidationResult,
+    VatMode,
 )
 
 __all__ = [
     "ApiKeyRole",
     "Bundle",
     "Country",
+    "DiscountType",
     "License",
     "LicenseTemplate",
     "LicenseType",
@@ -58,6 +63,7 @@ __all__ = [
     "NetLicensingNetworkError",
     "NetLicensingTimeoutError",
     "NetLicensingValidationError",
+    "NodeSecretMode",
     "Notification",
     "NotificationEvent",
     "NotificationProtocol",
@@ -66,6 +72,7 @@ __all__ = [
     "Product",
     "ProductDiscount",
     "ProductModule",
+    "TimeVolumePeriod",
     "Token",
     "TokenType",
     "Transaction",
@@ -73,6 +80,7 @@ __all__ = [
     "TransactionStatus",
     "ValidationParameters",
     "ValidationResult",
+    "VatMode",
 ]
 
 __version__ = "0.1.0"

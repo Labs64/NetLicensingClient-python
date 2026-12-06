@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from netlicensing.models import ApiKeyRole, Token, TokenType
@@ -21,20 +23,43 @@ class TokenService(ResourceService[Token]):
         *,
         token_type: TokenType | str | None = None,
         licensee_number: str | None = None,
+        bundle_number: str | None = None,
+        bundle_price: Decimal | str | None = None,
+        predefined_shopping_item: str | None = None,
+        action: str | None = None,
+        expiration_time: datetime | str | None = None,
+        success_url_title: str | None = None,
+        cancel_url_title: str | None = None,
         **properties: Any,
     ) -> Token:
-        return self._create_resource(token, tokenType=token_type, licenseeNumber=licensee_number, **properties)
+        return self._create_resource(
+            token,
+            tokenType=token_type,
+            licenseeNumber=licensee_number,
+            bundleNumber=bundle_number,
+            bundlePrice=bundle_price,
+            predefinedShoppingItem=predefined_shopping_item,
+            action=action,
+            expirationTime=expiration_time,
+            successURLTitle=success_url_title,
+            cancelURLTitle=cancel_url_title,
+            **properties,
+        )
 
     def create_shop_token(
         self,
         licensee_number: str,
         *,
         product_number: str | None = None,
-        license_template_number: str | None = None,
+        license_template_number: str | None = None,  # unverified: in neither TokenItem nor TokenForm
         success_url: str | None = None,
         cancel_url: str | None = None,
         success_url_title: str | None = None,
         cancel_url_title: str | None = None,
+        bundle_number: str | None = None,
+        bundle_price: Decimal | str | None = None,
+        predefined_shopping_item: str | None = None,
+        expiration_time: datetime | str | None = None,
         **properties: Any,
     ) -> Token:
         """Create a one-time NetLicensing Shop token and return its shop URL."""
@@ -46,8 +71,12 @@ class TokenService(ResourceService[Token]):
             licenseTemplateNumber=license_template_number,
             successURL=success_url,
             cancelURL=cancel_url,
-            successURLTitle=success_url_title,
-            cancelURLTitle=cancel_url_title,
+            success_url_title=success_url_title,
+            cancel_url_title=cancel_url_title,
+            bundle_number=bundle_number,
+            bundle_price=bundle_price,
+            predefined_shopping_item=predefined_shopping_item,
+            expiration_time=expiration_time,
             **properties,
         )
 

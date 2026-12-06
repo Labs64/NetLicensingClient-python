@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
-from netlicensing.models import License
+from netlicensing.models import License, TimeVolumePeriod
 from netlicensing.services.base import ResourceService
 
 
@@ -26,6 +27,15 @@ class LicenseService(ResourceService[License]):
         number: str | None = None,
         active: bool | None = None,
         name: str | None = None,
+        hidden: bool | None = None,
+        start_date: datetime | str | None = None,
+        time_volume: int | None = None,
+        time_volume_period: TimeVolumePeriod | str | None = None,
+        max_sessions: int | None = None,
+        quantity: int | None = None,
+        used_quantity: int | None = None,
+        parent_feature: str | None = None,
+        grace_period: bool | None = None,
         **custom_properties: Any,
     ) -> License:
         return self._create_resource(
@@ -36,6 +46,15 @@ class LicenseService(ResourceService[License]):
             number=number,
             active=active,
             name=name,
+            hidden=hidden,
+            startDate=start_date,
+            timeVolume=time_volume,
+            timeVolumePeriod=time_volume_period,
+            maxSessions=max_sessions,
+            quantity=quantity,
+            usedQuantity=used_quantity,
+            parentFeature=parent_feature,
+            gracePeriod=grace_period,
             **custom_properties,
         )
 
@@ -47,6 +66,15 @@ class LicenseService(ResourceService[License]):
         transaction_number: str | None = None,
         active: bool | None = None,
         name: str | None = None,
+        hidden: bool | None = None,
+        start_date: datetime | str | None = None,
+        time_volume: int | None = None,
+        time_volume_period: TimeVolumePeriod | str | None = None,
+        max_sessions: int | None = None,
+        quantity: int | None = None,
+        used_quantity: int | None = None,
+        parent_feature: str | None = None,
+        grace_period: bool | None = None,
         **custom_properties: Any,
     ) -> License:
         return self._update_resource(
@@ -55,5 +83,14 @@ class LicenseService(ResourceService[License]):
             transactionNumber=transaction_number,
             active=active,
             name=name,
+            hidden=hidden,
+            startDate=start_date,
+            timeVolume=time_volume,
+            timeVolumePeriod=time_volume_period,
+            maxSessions=max_sessions,
+            quantity=quantity,
+            usedQuantity=used_quantity,
+            parentFeature=parent_feature,
+            gracePeriod=grace_period,
             **custom_properties,
         )

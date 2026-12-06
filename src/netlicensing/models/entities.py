@@ -23,6 +23,36 @@ class LicenseeSecretMode(_StrEnum):
     CLIENT = "CLIENT"
 
 
+class TimeVolumePeriod(_StrEnum):
+    """Unit of ``timeVolume`` (yaml:1427)."""
+
+    DAY = "DAY"
+    WEEK = "WEEK"
+    MONTH = "MONTH"
+    YEAR = "YEAR"
+
+
+class VatMode(_StrEnum):
+    """Product ``vatMode`` (yaml:1483)."""
+
+    GROSS = "GROSS"
+    NET = "NET"
+
+
+class DiscountType(_StrEnum):
+    """License template ``discountType`` (yaml:1573)."""
+
+    PERCENT = "PERCENT"
+    FIX = "FIX"
+
+
+class NodeSecretMode(_StrEnum):
+    """Product module ``nodeSecretMode`` (yaml:1515)."""
+
+    PREDEFINED = "PREDEFINED"
+    CLIENT = "CLIENT"
+
+
 class LicensingModel(_StrEnum):
     TRY_AND_BUY = "TryAndBuy"
     SUBSCRIPTION = "Subscription"
@@ -101,6 +131,8 @@ class NotificationEvent(_StrEnum):
     LICENSEE_UPDATED = "LICENSEE_UPDATED"
     LICENSE_CREATED = "LICENSE_CREATED"
     LICENSE_UPDATED = "LICENSE_UPDATED"
+    WARNING_LEVEL_CHANGED = "WARNING_LEVEL_CHANGED"
+    PAYMENT_TRANSACTION_PROCESSED = "PAYMENT_TRANSACTION_PROCESSED"
 
 
 class ProductDiscount(NetLicensingModel):
@@ -137,7 +169,7 @@ class Product(NetLicensingModel):
     licensing_info: str | None = Field(default=None, alias="licensingInfo")
     licensee_auto_create: bool | None = Field(default=None, alias="licenseeAutoCreate")
     licensee_secret_mode: LicenseeSecretMode | str | None = Field(default=None, alias="licenseeSecretMode")
-    vat_mode: str | None = Field(default=None, alias="vatMode")
+    vat_mode: VatMode | str | None = Field(default=None, alias="vatMode")
     discounts: list[ProductDiscount] | None = Field(default=None, alias="discount")
     in_use: bool | None = Field(default=None, alias="inUse")
 
@@ -154,6 +186,10 @@ class ProductModule(NetLicensingModel):
     name: str | None = None
     licensing_model: LicensingModel | str | None = Field(default=None, alias="licensingModel")
     product_number: str | None = Field(default=None, alias="productNumber")
+    max_checkout_validity: int | None = Field(default=None, alias="maxCheckoutValidity")
+    yellow_threshold: int | None = Field(default=None, alias="yellowThreshold")
+    red_threshold: int | None = Field(default=None, alias="redThreshold")
+    node_secret_mode: NodeSecretMode | str | None = Field(default=None, alias="nodeSecretMode")
     in_use: bool | None = Field(default=None, alias="inUse")
 
     def to_form(self, *, exclude: set[str] | None = None) -> dict[str, FormValue]:
@@ -161,6 +197,13 @@ class ProductModule(NetLicensingModel):
 
 
 class Licensee(NetLicensingModel):
+    """Licensee entity.
+
+    ``licensee_secret`` is deprecated: it is in neither LicenseeItem nor LicenseeForm; only ValidationForm
+    carries a deprecated ``licenseeSecret`` ("Stored as a licensee property", yaml:1791). Behaviour is
+    unchanged (still sent) because removal is unverified against the live API.
+    """
+
     active: bool | None = None
     number: str | None = None
     name: str | None = None
@@ -194,6 +237,18 @@ class LicenseTemplate(NetLicensingModel):
     hidden: bool | None = None
     hide_licenses: bool | None = Field(default=None, alias="hideLicenses")
     product_module_number: str | None = Field(default=None, alias="productModuleNumber")
+    time_volume: int | None = Field(default=None, alias="timeVolume")
+    time_volume_period: TimeVolumePeriod | str | None = Field(default=None, alias="timeVolumePeriod")
+    max_sessions: int | None = Field(default=None, alias="maxSessions")
+    quantity: int | None = None
+    grace_period: bool | None = Field(default=None, alias="gracePeriod")
+    promo_code: str | None = Field(default=None, alias="promoCode")
+    discount_type: DiscountType | str | None = Field(default=None, alias="discountType")
+    discount_amount: Decimal | None = Field(default=None, alias="discountAmount")
+    discount_currency: str | None = Field(default=None, alias="discountCurrency")
+    min_cart_total: Decimal | None = Field(default=None, alias="minCartTotal")
+    start_date: datetime | str | None = Field(default=None, alias="startDate")
+    end_date: datetime | str | None = Field(default=None, alias="endDate")
     in_use: bool | None = Field(default=None, alias="inUse")
 
     def to_form(self, *, exclude: set[str] | None = None) -> dict[str, FormValue]:
@@ -213,6 +268,14 @@ class License(NetLicensingModel):
     license_template_number: str | None = Field(default=None, alias="licenseTemplateNumber")
     product_module_number: str | None = Field(default=None, alias="productModuleNumber")
     start_date: datetime | str | None = Field(default=None, alias="startDate")
+    time_volume: int | None = Field(default=None, alias="timeVolume")
+    time_volume_period: TimeVolumePeriod | str | None = Field(default=None, alias="timeVolumePeriod")
+    max_sessions: int | None = Field(default=None, alias="maxSessions")
+    quantity: int | None = None
+    used_quantity: int | None = Field(default=None, alias="usedQuantity")
+    parent_feature: str | None = Field(default=None, alias="parentFeature")
+    grace_period: bool | None = Field(default=None, alias="gracePeriod")
+    transaction_number: str | None = Field(default=None, alias="transactionNumber")
     in_use: bool | None = Field(default=None, alias="inUse")
 
     def to_form(self, *, exclude: set[str] | None = None) -> dict[str, FormValue]:
@@ -240,6 +303,7 @@ class Token(NetLicensingModel):
     cancel_url: str | None = Field(default=None, alias="cancelURL")
     cancel_url_title: str | None = Field(default=None, alias="cancelURLTitle")
     shop_url: str | None = Field(default=None, alias="shopURL")
+    private_key: str | None = Field(default=None, alias="privateKey")
 
     def to_form(self, *, exclude: set[str] | None = None) -> dict[str, FormValue]:
         return serialize_form(self, exclude=(exclude or set()) | {"shop_url", "vendor_number"})
