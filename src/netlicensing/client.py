@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 
-from netlicensing._core import parse_retry_after
+from netlicensing._core import RetryPolicy, parse_retry_after
 from netlicensing.config import NetLicensingConfig
 from netlicensing.exceptions import (
     NetLicensingAuthError,
@@ -48,6 +48,7 @@ class NetLicensingClient:
         connect_timeout: float | None = None,
         retries: int | None = None,
         retry_backoff: float | None = None,
+        max_retry_after: float | None = None,
         headers: Mapping[str, str] | None = None,
         config: NetLicensingConfig | None = None,
         http_client: httpx.Client | None = None,
@@ -64,6 +65,7 @@ class NetLicensingClient:
             connect_timeout=connect_timeout,
             retries=retries,
             retry_backoff=retry_backoff,
+            max_retry_after=max_retry_after,
             headers=headers,
         )
         self._owns_http_client = http_client is None
@@ -158,10 +160,9 @@ class NetLicensingClient:
         request_headers = dict(headers or {})
         if data is not None:
             request_headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
-        attempts = (max(self.config.retries, 0) + 1) if retry else 1
+        policy = self._retry_policy if retry else RetryPolicy(0, 0.0, self.config.max_retry_after)
 
-        last_error: Exception | None = None
-        for attempt in range(attempts):
+        for attempt in range(max(policy.retries, 0) + 1):
             try:
                 response = self._http.request(
                     method,
@@ -172,29 +173,24 @@ class NetLicensingClient:
                     headers=request_headers,
                 )
             except httpx.TimeoutException as exc:
-                last_error = exc
-                if attempt + 1 < attempts:
-                    self._sleep_before_retry(attempt)
+                if policy.should_retry(method, None, attempt, network_error=True):
+                    self._sleep(policy.delay(attempt))
                     continue
                 raise NetLicensingTimeoutError(f"NetLicensing request timed out: {method} /{url_path}") from exc
             except httpx.RequestError as exc:
-                last_error = exc
-                if attempt + 1 < attempts:
-                    self._sleep_before_retry(attempt)
+                if policy.should_retry(method, None, attempt, network_error=True):
+                    self._sleep(policy.delay(attempt))
                     continue
                 raise NetLicensingNetworkError(f"NetLicensing request failed: {method} /{url_path}") from exc
 
-            if (
-                response.status_code in {408, 429, 500, 502, 503, 504}
-                and method in {"GET", "HEAD", "OPTIONS"}
-                and attempt + 1 < attempts
-            ):
-                self._sleep_before_retry(attempt)
-                continue
+            if policy.should_retry(method, response.status_code, attempt):
+                retry_after = parse_retry_after(response.headers.get("Retry-After"))
+                # A Retry-After beyond the cap is the caller's decision: raise instead of sleeping.
+                if not policy.exceeds_cap(retry_after):
+                    self._sleep(policy.delay(attempt, retry_after))
+                    continue
             return self._handle_response(response, expected_status=expected_status)
 
-        if last_error:  # pragma: no cover
-            raise NetLicensingNetworkError(f"NetLicensing request failed: {method} /{url_path}") from last_error
         raise NetLicensingNetworkError(f"NetLicensing request failed: {method} /{url_path}")  # pragma: no cover
 
     def _handle_response(self, response: httpx.Response, *, expected_status: set[int]) -> Any:
@@ -250,9 +246,15 @@ class NetLicensingClient:
         except ValueError:
             return response.text
 
-    def _sleep_before_retry(self, attempt: int) -> None:
-        if self.config.retry_backoff > 0:
-            time.sleep(self.config.retry_backoff * (2**attempt))
+    @property
+    def _retry_policy(self) -> RetryPolicy:
+        cfg = self.config
+        return RetryPolicy(cfg.retries, cfg.retry_backoff, cfg.max_retry_after)
+
+    @staticmethod
+    def _sleep(seconds: float) -> None:
+        if seconds > 0:
+            time.sleep(seconds)
 
     def about(self) -> str:
         return (

@@ -11,6 +11,7 @@ DEFAULT_TIMEOUT = 30.0
 DEFAULT_CONNECT_TIMEOUT = 10.0
 DEFAULT_RETRIES = 2
 DEFAULT_RETRY_BACKOFF = 0.25
+DEFAULT_MAX_RETRY_AFTER = 60.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,11 +31,14 @@ class NetLicensingConfig:
     connect_timeout: float = DEFAULT_CONNECT_TIMEOUT
     retries: int = DEFAULT_RETRIES
     retry_backoff: float = DEFAULT_RETRY_BACKOFF
+    max_retry_after: float = DEFAULT_MAX_RETRY_AFTER
     verify: bool = True
     headers: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "base_url", self.base_url.rstrip("/"))
+        if self.max_retry_after < 0:
+            raise ValueError("max_retry_after must be >= 0")
 
     @classmethod
     def from_env(
@@ -49,6 +53,7 @@ class NetLicensingConfig:
         connect_timeout: float | None = None,
         retries: int | None = None,
         retry_backoff: float | None = None,
+        max_retry_after: float | None = None,
         verify: bool | None = None,
         headers: Mapping[str, str] | None = None,
     ) -> NetLicensingConfig:
@@ -68,6 +73,9 @@ class NetLicensingConfig:
             retry_backoff=retry_backoff
             if retry_backoff is not None
             else _float_env("NETLICENSING_RETRY_BACKOFF", DEFAULT_RETRY_BACKOFF),
+            max_retry_after=max_retry_after
+            if max_retry_after is not None
+            else _float_env("NETLICENSING_MAX_RETRY_AFTER", DEFAULT_MAX_RETRY_AFTER),
             verify=verify if verify is not None else _bool_env("NETLICENSING_VERIFY", True),
             headers=headers or {},
         )

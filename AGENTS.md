@@ -108,7 +108,7 @@ Key points:
 - Auth is HTTP Basic: API key → `BasicAuth("apiKey", key)`, username/password → `BasicAuth(username, password)`
 - All 12 services are lazy-installed as attributes in `_install_services()`
 - `_request(method, path, *, params, data, json, headers, expected_status)` is the **single HTTP gateway** — all service code calls this
-- Retry loop: max `config.retries + 1` attempts; backs off with `config.retry_backoff * 2^attempt` seconds; retries on timeout, network errors, and `{408, 429, 500, 502, 503, 504}` for idempotent methods only (`GET`, `HEAD`, `OPTIONS`)
+- Retry loop (policy in `_core.RetryPolicy`): max `config.retries + 1` attempts; waits `Retry-After` when present, else `config.retry_backoff * 2^attempt` seconds; a `Retry-After` above `config.max_retry_after` (spec says 300 s) is not waited out: the error is raised at once with `.retry_after` set; retries on timeout, network errors, and `{408, 429, 500, 502, 503, 504}` for idempotent methods only (`GET`, `HEAD`, `OPTIONS`)
 - `_handle_response()` raises on non-2xx AND on 2xx responses that contain ERROR-level infos in the envelope
 - `NetLicensing` is an alias for `NetLicensingClient` (backwards compat)
 - Shortcuts: `client.validate(...)`, `client.get_licensee(...)`, `client.delete_licensee(...)`
@@ -130,6 +130,7 @@ Environment variables (all optional):
 | `NETLICENSING_CONNECT_TIMEOUT` | `connect_timeout` | `10.0` |
 | `NETLICENSING_RETRIES` | `retries` | `2` |
 | `NETLICENSING_RETRY_BACKOFF` | `retry_backoff` | `0.25` |
+| `NETLICENSING_MAX_RETRY_AFTER` | `max_retry_after` | `60.0` |
 | `NETLICENSING_VERIFY` | `verify` | `True` |
 
 `config.has_auth` → `True` if `api_key` is set, or both `username` + `password` are set.
@@ -141,11 +142,14 @@ NetLicensingError
 ├── NetLicensingNetworkError        # DNS, connection refused, etc.
 │   └── NetLicensingTimeoutError    # httpx.TimeoutException
 ├── NetLicensingHTTPError           # Non-2xx HTTP or API-level error info
-│   └── NetLicensingAuthError       # 401 / 403
+│   ├── NetLicensingAuthError       # 401 / 403
+│   ├── NetLicensingNotFoundError   # first ERROR info id == NotFoundException (any status; spec returns 400)
+│   ├── NetLicensingPaymentRequiredError  # 402
+│   └── NetLicensingRateLimitError  # 429; .retry_after (seconds | None)
 └── NetLicensingValidationError     # Client-side parse / missing item
 ```
 
-`NetLicensingHTTPError` carries: `status_code`, `payload`, `method`, `url`, `request_id`.
+`NetLicensingHTTPError` carries: `status_code`, `payload`, `method`, `url`, `request_id`, `error_id` (first ERROR info id) and `infos` (`[{"id", "value"}]` for every ERROR info). A plain 404 is NOT NotFound (it means unknown endpoint). ERROR infos inside a 2xx envelope are mapped the same way.
 
 ### 4. Models (`models/`)
 
@@ -377,7 +381,7 @@ Always use the Python snake_case name in service method kwargs; these are transl
 
 7. **`ValidationParameters.to_form()`** is the most complex serializer — it inlines `licensee_properties` at the top level and emits `productModuleNumber{i}` / `{key}{i}` indexed fields for `product_module_parameters`.
 
-8. **Retry only on idempotent methods** — status-code-based retry (`408`, `429`, `5xx`) applies only to `GET`, `HEAD`, `OPTIONS`. Network/timeout errors retry on all methods.
+8. **Retry only on idempotent methods** — status-code-based retry (`408`, `429`, `5xx`) applies only to `GET`, `HEAD`, `OPTIONS`. Network/timeout errors retry on all methods. 429 on a POST is never retried, so a write cannot be duplicated. `Retry-After` is parsed as seconds or HTTP-date; invalid values fall back to exponential backoff.
 
 9. **`_parse_payload()` tries JSON even without `Content-Type: application/json`** — some NetLicensing error responses omit the content type header; the fallback attempt ensures they're still parsed.
 

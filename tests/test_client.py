@@ -262,3 +262,128 @@ def test_2xx_envelope_with_not_found_maps_to_not_found(make_client):
     with pytest.raises(NetLicensingNotFoundError) as exc_info:
         client.products.get("P-1")
     assert exc_info.value.error_id == "NotFoundException"
+
+
+# --- Task 5: Retry-After and retry policy -----------------------------------------
+
+
+def _client(handler, **kwargs):
+    from unittest.mock import patch  # noqa: F401
+
+    return NetLicensingClient(
+        api_key="k",
+        base_url="https://example.test/core/v2/rest",
+        transport=httpx.MockTransport(handler),
+        **kwargs,
+    )
+
+
+def _flaky(seen, status, headers, then_ok=True):
+    def handler(request):
+        seen.append(request)
+        if len(seen) == 1:
+            return httpx.Response(status, headers=headers, request=request)
+        return httpx.Response(200, json=envelope("Product", {"number": "P-1"}), request=request)
+
+    return handler
+
+
+def test_429_retry_after_seconds_sleeps_then_succeeds():
+    from unittest.mock import patch
+
+    seen: list[httpx.Request] = []
+    client = _client(_flaky(seen, 429, {"Retry-After": "2"}), retry_backoff=0.25)
+    with patch("netlicensing.client.time.sleep") as sleep:
+        assert client.products.get("P-1").number == "P-1"
+    sleep.assert_called_once_with(2.0)
+    assert len(seen) == 2
+
+
+def test_429_retry_after_over_cap_raises_immediately():
+    from unittest.mock import patch
+
+    from netlicensing import NetLicensingRateLimitError
+
+    seen: list[httpx.Request] = []
+    client = _client(_flaky(seen, 429, {"Retry-After": "300"}))
+    with patch("netlicensing.client.time.sleep") as sleep, pytest.raises(NetLicensingRateLimitError) as exc_info:
+        client.products.get("P-1")
+    assert exc_info.value.retry_after == 300
+    assert exc_info.value.status_code == 429
+    sleep.assert_not_called()
+    assert len(seen) == 1
+
+
+def test_429_on_post_makes_exactly_one_request():
+    from unittest.mock import patch
+
+    from netlicensing import NetLicensingRateLimitError
+
+    seen: list[httpx.Request] = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(429, headers={"Retry-After": "1"}, request=request)
+
+    client = _client(handler)
+    with patch("netlicensing.client.time.sleep") as sleep, pytest.raises(NetLicensingRateLimitError) as exc_info:
+        client.products.create(number="P-1")
+    assert exc_info.value.retry_after == 1
+    assert len(seen) == 1
+    sleep.assert_not_called()
+
+
+def test_429_http_date_retry_after_is_honoured():
+    from datetime import UTC, datetime, timedelta
+    from email.utils import format_datetime
+    from unittest.mock import patch
+
+    seen: list[httpx.Request] = []
+    when = format_datetime(datetime.now(UTC) + timedelta(seconds=30), usegmt=True)
+    client = _client(_flaky(seen, 429, {"Retry-After": when}))
+    with patch("netlicensing.client.time.sleep") as sleep:
+        client.products.get("P-1")
+    (delay,) = sleep.call_args.args
+    assert 25 <= delay <= 30
+
+
+def test_429_garbage_retry_after_falls_back_to_backoff():
+    from unittest.mock import patch
+
+    seen: list[httpx.Request] = []
+    client = _client(_flaky(seen, 429, {"Retry-After": "soon"}), retry_backoff=0.5)
+    with patch("netlicensing.client.time.sleep") as sleep:
+        client.products.get("P-1")
+    sleep.assert_called_once_with(0.5)
+
+
+def test_503_without_retry_after_uses_exponential_backoff():
+    from unittest.mock import patch
+
+    seen: list[httpx.Request] = []
+
+    def handler(request):
+        seen.append(request)
+        if len(seen) < 3:
+            return httpx.Response(503, request=request)
+        return httpx.Response(200, json=envelope("Product", {"number": "P-1"}), request=request)
+
+    client = _client(handler, retries=2, retry_backoff=0.5)
+    with patch("netlicensing.client.time.sleep") as sleep:
+        client.products.get("P-1")
+    assert [c.args[0] for c in sleep.call_args_list] == [0.5, 1.0]
+
+
+def test_max_retry_after_is_configurable(monkeypatch):
+    from unittest.mock import patch
+
+    seen: list[httpx.Request] = []
+    client = _client(_flaky(seen, 503, {"Retry-After": "120"}), max_retry_after=200)
+    with patch("netlicensing.client.time.sleep") as sleep:
+        client.products.get("P-1")
+    sleep.assert_called_once_with(120.0)
+    monkeypatch.setenv("NETLICENSING_MAX_RETRY_AFTER", "5")
+    assert NetLicensingConfig.from_env().max_retry_after == 5.0
+    assert NetLicensingConfig().max_retry_after == 60.0
+    with pytest.raises(ValueError):
+        NetLicensingConfig(max_retry_after=-1)
