@@ -17,6 +17,7 @@ class LicenseeService(ResourceService[Licensee]):
     endpoint = "licensee"
     item_type = "Licensee"
     model = Licensee
+    supports_force_cascade = True
 
     def create(
         self,

@@ -14,6 +14,7 @@ class ProductService(ResourceService[Product]):
     endpoint = "product"
     item_type = "Product"
     model = Product
+    supports_force_cascade = True
 
     def create(
         self,

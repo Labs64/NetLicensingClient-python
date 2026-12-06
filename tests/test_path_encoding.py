@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+
 import httpx
 import pytest
 
@@ -55,8 +57,6 @@ def test_all_services_encode(make_client, requests_seen, call, suffix):
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=page_envelope("Product", [{"number": "P"}]), request=request)
 
-    try:
+    with contextlib.suppress(Exception):
         call(make_client(handler))
-    except Exception:
-        pass
     assert _raw(requests_seen[0]).split("?")[0].endswith(suffix)

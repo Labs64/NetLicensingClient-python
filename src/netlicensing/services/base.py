@@ -44,6 +44,7 @@ class ResourceService(Generic[ModelT]):
     supports_delete = True
     supports_create = True
     supports_update = True
+    supports_force_cascade = False
 
     def __init__(self, client: Any) -> None:
         self.client = client
@@ -122,6 +123,10 @@ class ResourceService(Generic[ModelT]):
         return model_from_response(payload, model=self.model, item_type=self.item_type)
 
     def delete(self, number: str, *, force_cascade: bool = False) -> bool:
-        params = {"forceCascade": force_cascade} if force_cascade else None
-        self.client._request("DELETE", f"{self.endpoint}/{quote_segment(number)}", params=params, expected_status={200, 202, 204})
+        if force_cascade and not self.supports_force_cascade:
+            raise ValueError(f"force_cascade is not supported when deleting {self.item_type} resources")
+        params = {"forceCascade": True} if force_cascade else None
+        self.client._request(
+            "DELETE", f"{self.endpoint}/{quote_segment(number)}", params=params, expected_status={200, 202, 204}
+        )
         return True

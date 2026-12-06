@@ -6,7 +6,6 @@ from typing import Any
 
 from netlicensing.models import Notification
 from netlicensing.services.base import ResourceService
-from netlicensing.services.helpers import quote_segment
 
 
 class NotificationService(ResourceService[Notification]):
@@ -26,7 +25,3 @@ class NotificationService(ResourceService[Notification]):
         **properties: Any,
     ) -> Notification:
         return self._update_resource(number, notification, **properties)
-
-    def delete(self, number: str, *, force_cascade: bool = False) -> bool:
-        self.client._request("DELETE", f"{self.endpoint}/{quote_segment(number)}", expected_status={200, 202, 204})
-        return True

@@ -14,6 +14,7 @@ class LicenseService(ResourceService[License]):
     endpoint = "license"
     item_type = "License"
     model = License
+    supports_force_cascade = True
 
     def create(
         self,
