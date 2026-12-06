@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import builtins
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -98,6 +99,7 @@ def test_sync_validate_verifies_signed_xml(make_client, requests_seen):
     )
     assert result.is_valid()
     assert result.validations[0].product_module_number == "Msb-DEMO"
+    assert result.ttl == datetime(2020, 12, 28, 22, 53, 6, 681000, tzinfo=UTC)  # the signed ttl attribute
     request = requests_seen[0]
     assert request.headers["Accept"] == "application/xml"
     assert request.method == "POST"

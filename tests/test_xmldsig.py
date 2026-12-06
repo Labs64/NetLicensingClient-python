@@ -705,3 +705,11 @@ def test_relative_namespace_uris_raise_signature_errors(mutate, pinned):
     document = mutate(sign(unsigned_nlic(), key_info=_key_info(_certificate(_test_private_key()))))
     with pytest.raises(NetLicensingSignatureError, match="Cannot canonicalize"):
         verify_signature(document, PUBLIC if pinned else None)
+
+
+@needs_extra
+def test_offline_result_keeps_the_signed_ttl():
+    from datetime import UTC, datetime
+
+    result = verify_validation_file(fixture("Isb-DEMO.xml"), PUBLIC)
+    assert result.ttl == datetime(2020, 12, 28, 22, 53, 6, 681000, tzinfo=UTC)

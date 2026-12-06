@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import Enum
 from typing import Annotated, Any, ClassVar
@@ -51,11 +51,36 @@ def _lenient_datetime(value: Any) -> Any:
     return value
 
 
+def _lenient_ttl(value: Any) -> Any:
+    """``ttl``: an integer string becomes ``int``; an ISO 8601 timestamp an aware ``datetime`` (UTC if no offset)."""
+
+    if isinstance(value, str):
+        if _blank(value):
+            return None
+        text = value.strip()
+        try:
+            return int(text)
+        except ValueError:
+            pass
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            return value
+        return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+    if isinstance(value, datetime) or (isinstance(value, int) and not isinstance(value, bool)):
+        return value
+    return None  # any other JSON type (bool, float, list, object) carries no usable ttl
+
+
 #: Numeric property types that never raise: clean numbers are parsed, ``""``/``"null"`` become ``None``
 #: and anything else is kept as the raw string (the API types every value as a string).
 LenientInt = Annotated[int | str | None, BeforeValidator(_lenient_int)]
 LenientDecimal = Annotated[Decimal | str | None, BeforeValidator(_lenient_decimal)]
 LenientDatetime = Annotated[datetime | str | None, BeforeValidator(_lenient_datetime)]
+#: Envelope ``ttl``: the spec (``Netlicensing.ttl`` in netlicensing.yaml) documents it as a string, "Validity
+#: timestamp of the response (set on validation results)"; the XML schema types it ``xsd:dateTime``. Timestamps
+#: become aware datetimes, integer strings stay ``int`` (older JSON responses), anything else the raw string.
+LenientTTL = Annotated[int | datetime | str | None, BeforeValidator(_lenient_ttl)]
 
 
 class NetLicensingModel(BaseModel):

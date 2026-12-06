@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import builtins
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -201,3 +202,36 @@ def test_converter_does_not_need_the_extra(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", blocked)
     envelope = xml_to_envelope((FIXTURES / "xml-signed-nlic-01.xml").read_bytes())
     assert envelope["items"]["item"][0]["type"] == "ProductModuleValidation"
+
+
+SIGNED_TTL = datetime(2020, 12, 28, 22, 53, 6, 681000, tzinfo=UTC)
+
+
+def test_ttl_timestamp_is_kept_as_an_aware_datetime():
+    envelope = xml_to_envelope((FIXTURES / "xml-signed-nlic-01.xml").read_bytes())
+    assert NetLicensingResponse.from_payload(envelope).ttl == SIGNED_TTL
+    result = validation_from_response(envelope)
+    assert result.ttl == SIGNED_TTL
+    assert result.ttl.tzinfo is not None
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("720", 720),
+        (720, 720),
+        ("2030-01-01T00:00:00Z", datetime(2030, 1, 1, tzinfo=UTC)),
+        ("2030-01-01T02:00:00+02:00", datetime(2030, 1, 1, tzinfo=UTC)),
+        ("2030-01-01T00:00:00", datetime(2030, 1, 1, tzinfo=UTC)),  # no offset: UTC assumed
+        ("soon", "soon"),
+        ("", None),
+        (None, None),
+        ({"x": 1}, None),
+        (True, None),
+        (1.5, None),
+    ],
+)
+def test_ttl_forms(raw, expected):
+    payload = {"items": {"item": []}, "ttl": raw}
+    assert NetLicensingResponse.from_payload(payload).ttl == expected
+    assert validation_from_response(payload).ttl == expected

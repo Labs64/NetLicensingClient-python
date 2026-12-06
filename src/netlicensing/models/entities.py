@@ -15,6 +15,7 @@ from netlicensing.models.base import (
     LenientDatetime,
     LenientDecimal,
     LenientInt,
+    LenientTTL,
     NetLicensingModel,
     serialize_form,
 )
@@ -441,7 +442,9 @@ class ProductModuleValidation(NetLicensingModel):
 
 class ValidationResult(NetLicensingModel):
     validations: list[ProductModuleValidation] = Field(default_factory=list)
-    ttl: LenientInt = None
+    #: Validity of the result: an aware ``datetime`` when the API sends a timestamp (XML, current JSON),
+    #: an ``int`` for a numeric value.
+    ttl: LenientTTL = None
 
     def is_valid(self) -> bool:
         """Return true when every module validation is explicitly valid."""

@@ -437,13 +437,6 @@ def test_ensure_list_with_single_non_list_value():
     assert _ensure_list(42) == [42]
 
 
-def test_cast_int_invalid_returns_none():
-    from netlicensing.models.response import _cast_int
-
-    assert _cast_int("not-a-number") is None
-    assert _cast_int(None) is None
-
-
 def test_cast_value_none():
     from netlicensing.models.response import _cast_value
 

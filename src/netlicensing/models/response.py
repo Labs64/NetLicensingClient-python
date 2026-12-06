@@ -10,7 +10,7 @@ from typing import Any, TypeVar
 from pydantic import Field
 
 from netlicensing.exceptions import NetLicensingValidationError
-from netlicensing.models.base import NetLicensingModel
+from netlicensing.models.base import LenientTTL, NetLicensingModel
 from netlicensing.models.entities import ProductModuleValidation, ValidationResult
 from netlicensing.models.pagination import Page
 
@@ -31,7 +31,7 @@ class NetLicensingResponse(NetLicensingModel):
     signature: str | None = None
     infos: list[Info] = Field(default_factory=list)
     items: list[dict[str, Any]] = Field(default_factory=list)
-    ttl: int | None = None
+    ttl: LenientTTL = None
     pagination: dict[str, Any] = Field(default_factory=dict)
 
     @classmethod
@@ -49,7 +49,7 @@ class NetLicensingResponse(NetLicensingModel):
             signature=payload.get("signature"),
             infos=[Info.model_validate(info) for info in infos_raw if isinstance(info, Mapping)],
             items=[dict(item) for item in items_raw if isinstance(item, Mapping)],
-            ttl=_cast_int(payload.get("ttl")),
+            ttl=payload.get("ttl"),
             pagination=pagination,
         )
 
@@ -222,15 +222,6 @@ def _ensure_list(value: Any) -> list[Any]:
     if isinstance(value, list):
         return value
     return [value]
-
-
-def _cast_int(value: Any) -> int | None:
-    if value is None:
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def _cast_value(value: Any) -> Any:
