@@ -28,14 +28,16 @@ src/netlicensing/
 ├── client.py            # NetLicensingClient — the sync client
 ├── async_client.py      # AsyncNetLicensingClient — the async twin (same kwargs/services, awaitable)
 ├── config.py            # NetLicensingConfig (frozen dataclass) + env-var helpers
-├── exceptions.py        # Full exception hierarchy
+├── exceptions.py        # Full exception hierarchy (incl. NetLicensingSignatureError)
+├── xmldsig.py           # XML-DSig verification (extra [xmldsig]); see docs/xmldsig.md
+├── _xml.py              # Safe stdlib XML parsing (DOCTYPE/entities refused) for envelopes and xmldsig
 ├── py.typed             # PEP 561 marker — do not delete
 ├── models/
 │   ├── __init__.py      # Re-exports all entity models, enums, Page
 │   ├── base.py          # NetLicensingModel base, serialize_form(), FormValue
 │   ├── entities.py      # All entity models + all enums
 │   ├── pagination.py    # Page[T] generic model
-│   └── response.py      # NetLicensingResponse envelope parser + helpers
+│   └── response.py      # NetLicensingResponse envelope parser + helpers, xml_to_envelope()
 ├── aio/
 │   ├── __init__.py      # AsyncNetLicensingClient
 │   └── services/        # AsyncXService(XCalls, AsyncResourceService) — one-line async_method wrappers
@@ -67,6 +69,12 @@ tests/
 ├── test_async_parity.py # Every public sync method has an async twin with the same signature
 ├── test_dispatch.py     # sync_method/async_method metadata and guards
 ├── test_docs_examples.py # Runs the usage examples of docs/architecture.md
+├── test_xml_envelope.py # XML envelope -> JSON-shaped dict, unsafe XML refused
+├── test_xmldsig.py      # Java XMLDSigValidatorCustomTest parity + adversarial cases
+├── test_xmldsig_online.py # validate(public_key=...) sync/async, fail-closed, XML error mapping
+├── test_xmldsig_docs.py # Runs the examples of docs/xmldsig.md
+├── xmldsig_helpers.py   # Test signer (test key only) and skip marker for the xmldsig extra
+├── fixtures/xmldsig/    # Java client fixtures (Apache-2.0), see its README.md
 └── test_live_demo.py    # Skipped unless NETLICENSING_LIVE_DEMO=1
 
 demo/
@@ -78,7 +86,7 @@ demo/
 ## Development Setup
 
 ```bash
-pip install -e ".[dev]"   # editable install with all dev deps
+pip install -e ".[dev]"   # editable install with all dev deps (includes the [xmldsig] extra below Python 3.16)
 pytest                     # run tests + coverage
 mypy                       # type-check
 python -m build            # build wheel + sdist
