@@ -115,6 +115,86 @@ def item_to_dict(item: Mapping[str, Any] | None, *, cast: bool = False) -> dict[
     return result
 
 
+CONTEXT_NS = "http://netlicensing.labs64.com/schema/context"
+_PAGINATION_ATTRIBUTES = ("pagenumber", "itemsnumber", "totalpages", "totalitems", "hasnext")
+
+
+def xml_to_envelope(xml: str | bytes) -> dict[str, Any]:
+    """Parse a NetLicensing XML response into the dict shape of the JSON envelope.
+
+    The result has ``infos.info[]`` (``id``, ``type`` upper-cased like JSON, ``value``), ``items.item[]``
+    (``type``, ``property[]`` of ``name``/``value``, nested ``list[]``), the pagination attributes of
+    ``items``, ``ttl``, ``id`` and ``signature: None``, so ``item_to_dict``, ``validation_from_response``
+    and the other parsers work unchanged. A ``ds:Signature`` element is ignored: this function does **not**
+    verify anything (see :func:`netlicensing.xmldsig.verify_and_parse`).
+
+    Parsing uses the standard library only and refuses DOCTYPEs and entity declarations. Raises
+    :class:`~netlicensing.exceptions.NetLicensingValidationError` for malformed or refused XML and for a
+    root element other than ``{http://netlicensing.labs64.com/schema/context}netlicensing``.
+    """
+
+    from netlicensing._xml import XMLInputError, parse
+
+    try:
+        root = parse(xml)
+    except XMLInputError as exc:
+        raise NetLicensingValidationError(str(exc)) from exc
+    return element_to_envelope(root)
+
+
+def element_to_envelope(root: Any) -> dict[str, Any]:
+    """Convert a ``netlicensing`` root element parsed by :mod:`xml.etree.ElementTree` to the JSON envelope shape."""
+
+    if root.tag != _qname("netlicensing"):
+        raise NetLicensingValidationError(f"Not a NetLicensing response: root element is {root.tag!r}")
+    envelope: dict[str, Any] = {
+        "signature": None,
+        "infos": {"info": []},
+        "items": {"item": []},
+        "ttl": root.get("ttl"),
+    }
+    if root.get("id") is not None:
+        envelope["id"] = root.get("id")
+    for infos in _children(root, "infos"):
+        for info in _children(infos, "info"):
+            info_type = info.get("type")
+            envelope["infos"]["info"].append(
+                {
+                    "id": info.get("id"),
+                    "type": info_type.upper() if info_type is not None else None,
+                    "value": _text(info),
+                }
+            )
+    for items in _children(root, "items"):
+        for key in _PAGINATION_ATTRIBUTES:
+            if items.get(key) is not None:
+                envelope["items"][key] = items.get(key)
+        for item in _children(items, "item"):
+            envelope["items"]["item"].append({"type": item.get("type"), **_properties_and_lists(item)})
+    return envelope
+
+
+def _properties_and_lists(element: Any) -> dict[str, Any]:
+    return {
+        "property": [{"name": prop.get("name"), "value": _text(prop)} for prop in _children(element, "property")],
+        "list": [{"name": child.get("name"), **_properties_and_lists(child)} for child in _children(element, "list")],
+    }
+
+
+def _qname(local: str) -> str:
+    return f"{{{CONTEXT_NS}}}{local}"
+
+
+def _children(element: Any, local: str) -> list[Any]:
+    tag = _qname(local)
+    return [child for child in element if child.tag == tag]
+
+
+def _text(element: Any) -> str:
+    text = element.text
+    return text if isinstance(text, str) else ""
+
+
 def response_message(payload: Any, fallback: str) -> str:
     if isinstance(payload, Mapping):
         response = NetLicensingResponse.from_payload(payload)
