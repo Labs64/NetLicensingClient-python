@@ -22,9 +22,20 @@ class ValidationCalls(ServiceCalls):
         /,
         licensee_number: str,
         parameters: ValidationParameters | Mapping[str, Any] | None = None,
+        *,
+        verify_signature: bool = False,
+        public_key: str | bytes | None = None,
         **extra_parameters: Any,
     ) -> Call[ValidationResult]:
-        return _LICENSEES._prepare_validate(licensee_number, parameters, **extra_parameters)
+        """Same as ``licensees.validate``, including XML-DSig verification (``verify_signature``, ``public_key``)."""
+
+        return _LICENSEES._prepare_validate(
+            licensee_number,
+            parameters,
+            verify_signature=verify_signature,
+            public_key=public_key,
+            **extra_parameters,
+        )
 
 
 class ValidationService(ValidationCalls, SyncService):

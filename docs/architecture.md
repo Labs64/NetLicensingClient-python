@@ -25,9 +25,9 @@ Pure functions and frozen dataclasses, no network and no sleeping:
 
 | Name | Role |
 |---|---|
-| `RequestSpec`, `build_request()` | Method, path, params, form data, per-call headers, expected status, `retry` flag. `None` values are dropped; form bodies get `Content-Type: application/x-www-form-urlencoded`. |
+| `RequestSpec`, `build_request()` | Method, path, params, form data, per-call headers, expected status, `retry` flag, `raw_body` flag (the parser gets the response bytes, used to verify XML signatures). `None` values are dropped; form bodies get `Content-Type: application/x-www-form-urlencoded`. |
 | `http_client_options()` | `base_url`, default headers, Basic auth, timeouts, `verify` for `httpx.Client` / `httpx.AsyncClient`. |
-| `check_response()` | Parses the payload and raises the typed error (`NotFound`, `Auth`, `PaymentRequired`, `RateLimit`, `HTTPError`). |
+| `check_response()` | Parses the payload (JSON, or a NetLicensing XML envelope converted to the same dict shape) and raises the typed error (`NotFound`, `Auth`, `PaymentRequired`, `RateLimit`, `HTTPError`). |
 | `RetryPolicy`, `next_action()` | Whether to retry, how long to wait (`Retry-After` or bounded exponential backoff), or which error to raise. |
 | `Call[T]`, `make_call()` | One API operation: a `RequestSpec` plus `parse: Callable[[Any], T]`. |
 

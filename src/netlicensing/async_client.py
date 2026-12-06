@@ -188,8 +188,19 @@ class AsyncNetLicensingClient:
     async def about(self) -> str:
         return ABOUT
 
-    async def validate(self, licensee_number: str, validation_parameters: Any = None) -> ValidationResult:
-        return await self.licensees.validate(licensee_number, validation_parameters)
+    async def validate(
+        self,
+        licensee_number: str,
+        validation_parameters: Any = None,
+        *,
+        verify_signature: bool = False,
+        public_key: str | bytes | None = None,
+    ) -> ValidationResult:
+        """Validate a licensee; see ``licensees.validate`` for XML-DSig verification."""
+
+        return await self.licensees.validate(
+            licensee_number, validation_parameters, verify_signature=verify_signature, public_key=public_key
+        )
 
     async def get_licensee(self, licensee_number: str) -> Licensee:
         return await self.licensees.get(licensee_number)

@@ -191,8 +191,19 @@ class NetLicensingClient:
     def about(self) -> str:
         return ABOUT
 
-    def validate(self, licensee_number: str, validation_parameters: Any = None) -> ValidationResult:
-        return self.licensees.validate(licensee_number, validation_parameters)
+    def validate(
+        self,
+        licensee_number: str,
+        validation_parameters: Any = None,
+        *,
+        verify_signature: bool = False,
+        public_key: str | bytes | None = None,
+    ) -> ValidationResult:
+        """Validate a licensee; see ``licensees.validate`` for XML-DSig verification."""
+
+        return self.licensees.validate(
+            licensee_number, validation_parameters, verify_signature=verify_signature, public_key=public_key
+        )
 
     def get_licensee(self, licensee_number: str) -> Licensee:
         return self.licensees.get(licensee_number)

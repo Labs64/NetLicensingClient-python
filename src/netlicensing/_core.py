@@ -19,8 +19,9 @@ from netlicensing.exceptions import (
     NetLicensingPaymentRequiredError,
     NetLicensingRateLimitError,
     NetLicensingTimeoutError,
+    NetLicensingValidationError,
 )
-from netlicensing.models.response import NetLicensingResponse, response_message
+from netlicensing.models.response import NetLicensingResponse, response_message, xml_to_envelope
 
 if TYPE_CHECKING:
     from netlicensing.config import NetLicensingConfig
@@ -126,6 +127,8 @@ class RequestSpec:
     headers: dict[str, str] = field(default_factory=dict)
     expected_status: frozenset[int] = _SUCCESS_STATUS
     retry: bool = True
+    #: Return the raw response bytes on success instead of the parsed payload (errors are still mapped).
+    raw_body: bool = False
 
 
 def build_request(
@@ -138,6 +141,7 @@ def build_request(
     headers: Mapping[str, str] | None = None,
     expected_status: set[int] | frozenset[int] | None = None,
     retry: bool = True,
+    raw_body: bool = False,
 ) -> RequestSpec:
     request_headers = dict(headers or {})
     if data is not None:
@@ -151,6 +155,7 @@ def build_request(
         headers=request_headers,
         expected_status=frozenset(expected_status) if expected_status else _SUCCESS_STATUS,
         retry=retry,
+        raw_body=raw_body,
     )
 
 
@@ -180,12 +185,23 @@ def make_call(
     headers: Mapping[str, str] | None = None,
     expected_status: set[int] | frozenset[int] | None = None,
     retry: bool = True,
+    raw_body: bool = False,
 ) -> Call[T]:
-    """Build a :class:`Call` from the same arguments as :func:`build_request` plus a result parser."""
+    """Build a :class:`Call` from the same arguments as :func:`build_request` plus a result parser.
+
+    With ``raw_body=True`` the parser receives the response bytes (for signature verification).
+    """
 
     return Call(
         build_request(
-            method, path, params=params, data=data, headers=headers, expected_status=expected_status, retry=retry
+            method,
+            path,
+            params=params,
+            data=data,
+            headers=headers,
+            expected_status=expected_status,
+            retry=retry,
+            raw_body=raw_body,
         ),
         parse,
     )
@@ -226,11 +242,18 @@ def http_client_options(config: NetLicensingConfig, client_version: str) -> dict
 
 
 def parse_payload(response: httpx.Response) -> Any:
+    """JSON -> object; a NetLicensing XML envelope -> the same dict shape (unverified); anything else -> text."""
+
     if response.status_code == 204 or not response.content:
         return None
     content_type = response.headers.get("Content-Type", "").lower()
     if "json" in content_type:
         return response.json()
+    if "xml" in content_type or (not content_type and response.content.lstrip().startswith(b"<")):
+        try:
+            return xml_to_envelope(response.content)
+        except NetLicensingValidationError:
+            pass  # not a NetLicensing XML envelope: fall through (JSON mislabelled as XML, HTML, text)
     if content_type.startswith("text/html") and response.is_success:
         return response.text
     try:
@@ -240,7 +263,7 @@ def parse_payload(response: httpx.Response) -> Any:
 
 
 def check_response(response: httpx.Response, spec: RequestSpec) -> Any:
-    """Return the parsed payload or raise the matching typed error."""
+    """Return the parsed payload (the raw bytes if ``spec.raw_body``) or raise the matching typed error."""
 
     payload = parse_payload(response)
     request_id = response.headers.get("X-Request-Id") or response.headers.get("X-Correlation-Id")
@@ -249,7 +272,7 @@ def check_response(response: httpx.Response, spec: RequestSpec) -> Any:
         errors = NetLicensingResponse.from_payload(payload).error_infos()
     failed = response.status_code not in spec.expected_status
     if not failed and not errors:
-        return payload
+        return response.content if spec.raw_body else payload
     if failed:
         message = response_message(payload, response.text or response.reason_phrase)
     else:

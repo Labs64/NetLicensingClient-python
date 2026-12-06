@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from functools import partial
 from typing import Any
 
 from netlicensing._core import Call, make_call
@@ -11,6 +12,13 @@ from netlicensing.models.response import validation_from_response
 from netlicensing.services._dispatch import sync_method
 from netlicensing.services.base import ResourceCalls, ResourceService, _true
 from netlicensing.services.helpers import merge_payload
+from netlicensing.xmldsig import require_extra, verify_and_parse
+
+
+def _verified_validation(body: bytes, *, public_key: str | bytes | None) -> ValidationResult:
+    """Verify the raw XML response and build the result from its signed content only."""
+
+    return validation_from_response(verify_and_parse(body, public_key))
 
 
 class LicenseeCalls(ResourceCalls[Licensee]):
@@ -72,8 +80,18 @@ class LicenseeCalls(ResourceCalls[Licensee]):
         for_offline_use: bool | None = None,
         dry_run: bool | None = None,
         product_module_parameters: dict[str, dict[str, Any] | None] | None = None,
+        verify_signature: bool = False,
+        public_key: str | bytes | None = None,
         **extra_parameters: Any,
     ) -> Call[ValidationResult]:
+        """Validate the licensee's licenses.
+
+        ``verify_signature=True`` (implied by ``public_key``) asks for the XML response, verifies its XML-DSig
+        signature with ``public_key`` (PEM; without it, the certificate embedded in the response) and parses
+        the result from the signed content only. An unsigned, tampered or wrongly signed response raises
+        :class:`~netlicensing.exceptions.NetLicensingSignatureError`. Needs ``netlicensing-client[xmldsig]``.
+        """
+
         validation_parameters = parameters
         if not isinstance(validation_parameters, ValidationParameters):
             validation_parameters = ValidationParameters.model_validate(parameters or {})
@@ -87,7 +105,18 @@ class LicenseeCalls(ResourceCalls[Licensee]):
             dryRun=dry_run,
             **extra_parameters,
         )
-        return make_call(validation_from_response, "POST", self._item_path(number, "validate"), data=data)
+        path = self._item_path(number, "validate")
+        if not (verify_signature or public_key is not None):
+            return make_call(validation_from_response, "POST", path, data=data)
+        require_extra()  # fail before sending anything if the extra is missing
+        return make_call(
+            partial(_verified_validation, public_key=public_key),
+            "POST",
+            path,
+            data=data,
+            headers={"Accept": "application/xml"},
+            raw_body=True,
+        )
 
     def _prepare_transfer(self, /, number: str, source_licensee_number: str) -> Call[bool]:
         return make_call(
