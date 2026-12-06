@@ -15,7 +15,7 @@ This document gives Claude Code everything it needs to navigate, modify, and ext
 | Project layout | `src/` layout — library lives in `src/netlicensing/` |
 | Entry point | `src/netlicensing/__init__.py` re-exports everything public |
 | Type checking | mypy strict mode (`pyproject.toml` `[tool.mypy]`) |
-| Formatting | black + isort, line length 120 |
+| Formatting | ruff (lint + format), line length 120 |
 
 ---
 
