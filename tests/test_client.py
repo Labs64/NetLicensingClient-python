@@ -77,6 +77,17 @@ def test_http_error_maps_auth_error(make_client):
     assert "Access is denied" in str(exc.value)
 
 
+def test_gateway_html_403_is_not_an_auth_error(make_client):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, html="<html><title>403 Forbidden</title></html>", request=request)
+
+    with pytest.raises(NetLicensingHTTPError) as exc:
+        make_client(handler).products.get("P-1")
+
+    assert type(exc.value) is NetLicensingHTTPError
+    assert "non-NetLicensing response" in str(exc.value)
+
+
 def test_network_error_is_wrapped(requests_seen):
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("dns failed", request=request)

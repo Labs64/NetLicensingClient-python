@@ -269,3 +269,46 @@ def test_backoff_cap_is_backoff_when_it_exceeds_max_retry_after():
 def test_backoff_exponent_capped_even_with_infinite_cap():
     policy = RetryPolicy(retries=2000, backoff=0.5, max_retry_after=math.inf)
     assert policy.delay(5000) == 0.5 * 2**30
+
+
+_GATEWAY_HTML = b"<html><head><title>403 Forbidden</title></head><body>" + b"x" * 400 + b"</body></html>"
+
+
+def test_check_response_403_gateway_html_is_generic_http_error():
+    response = _resp(403, content=_GATEWAY_HTML, headers={"Content-Type": "text/html"})
+    with pytest.raises(NetLicensingHTTPError) as exc_info:
+        check_response(response, SPEC)
+    error = exc_info.value
+    assert type(error) is NetLicensingHTTPError
+    assert error.status_code == 403
+    assert "non-NetLicensing response (gateway/proxy?)" in str(error)
+    assert "403 Forbidden" in str(error)
+    assert len(str(error)) < 400
+    assert isinstance(error.payload, str) and len(error.payload) <= 200
+
+
+def test_check_response_403_plain_text_is_generic_http_error():
+    with pytest.raises(NetLicensingHTTPError) as exc_info:
+        check_response(_resp(403, content=b"nope"), SPEC)
+    assert type(exc_info.value) is NetLicensingHTTPError
+
+
+@pytest.mark.parametrize(
+    ("status", "kwargs"),
+    [
+        (401, {"content": _GATEWAY_HTML, "headers": {"Content-Type": "text/html"}}),
+        (403, {"json": _err("Forbidden")}),
+        (403, {"content": b""}),
+        (
+            403,
+            {
+                "content": b'<netlicensing xmlns="http://netlicensing.labs64.com/schema/context"><infos>'
+                b'<info id="x" type="error">no</info></infos></netlicensing>',
+                "headers": {"Content-Type": "application/xml"},
+            },
+        ),
+    ],
+)
+def test_check_response_auth_error_kept(status, kwargs):
+    with pytest.raises(NetLicensingAuthError):
+        check_response(_resp(status, **kwargs), SPEC)

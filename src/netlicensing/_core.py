@@ -280,7 +280,12 @@ def check_response(response: httpx.Response, spec: RequestSpec) -> Any:
     failed = response.status_code not in spec.expected_status
     if not failed and not errors:
         return response.content if spec.raw_body else payload
-    if failed:
+    gateway = failed and response.status_code == 403 and payload is not None and not isinstance(payload, Mapping)
+    if gateway:
+        excerpt = response.text[:200]
+        payload = excerpt
+        message = f"non-NetLicensing response (gateway/proxy?): {excerpt}"
+    elif failed:
         message = response_message(payload, response.text or response.reason_phrase)
     else:
         message = "; ".join(info.value or "NetLicensing API error" for info in errors)
@@ -290,7 +295,7 @@ def check_response(response: httpx.Response, spec: RequestSpec) -> Any:
     error_cls: type[NetLicensingHTTPError]
     if error_id == "NotFoundException":
         error_cls = NetLicensingNotFoundError
-    elif failed and status in {401, 403}:
+    elif failed and not gateway and status in {401, 403}:
         error_cls = NetLicensingAuthError
     elif status == 402:
         error_cls = NetLicensingPaymentRequiredError

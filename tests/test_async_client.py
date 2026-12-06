@@ -472,6 +472,16 @@ async def test_error_mapping(make_async_client, status, body, headers, error_cls
     assert info.value.error_id == body["infos"]["info"][0]["id"]
 
 
+async def test_gateway_html_403_is_not_an_auth_error(make_async_client):
+    client = make_async_client(
+        lambda r: httpx.Response(403, html="<html><title>403 Forbidden</title></html>", request=r), retries=0
+    )
+    with pytest.raises(NetLicensingHTTPError) as info:
+        await client.licensees.get("C-1")
+    assert type(info.value) is NetLicensingHTTPError
+    assert "non-NetLicensing response" in str(info.value)
+
+
 # ---------------------------------------------------------------------------
 # Lifecycle and concurrency
 # ---------------------------------------------------------------------------

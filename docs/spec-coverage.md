@@ -303,11 +303,13 @@ has too few items), the 429/`Retry-After` path, and DELETE of a licensetemplate/
 
 ### LIVE findings
 
-- [ ] LIVE-1 Write throttling: after roughly five live runs in a few minutes (about 40 writes each) every `POST` and
+- [x] LIVE-1 Write throttling: after roughly five live runs in a few minutes (about 40 writes each) every `POST` and
   `DELETE` returned `403` with an HTML body (`<html><head><title>403 Forbidden</title>...`, `server: awselb/2.0`,
   `content-type: text/html`) while `GET` kept returning 200. The block lifted by itself after about 10 minutes. Spec:
   403 is a JSON `Forbidden` envelope for a role problem (yaml `Forbidden` response), and 429 + `Retry-After` is the
-  documented throttle signal [spec]. The client maps the HTML 403 to `NetLicensingAuthError`, which misleads. Not a
+  documented throttle signal [spec]. Fixed in the client: a 403 whose body is not a NetLicensing envelope (HTML, plain text) raises a
+  generic `NetLicensingHTTPError` ("non-NetLicensing response (gateway/proxy?)", body excerpt <= 200 chars); 401 and a
+  403 with a JSON/XML envelope or an empty body stay `NetLicensingAuthError`. Not a
   test defect; the suite keeps its write count low. Evidence: `curl -i -u demo:demo -X POST -d number=PYTEST-x
   -d name=x .../product` -> `HTTP/2 403`, `server: awselb/2.0`.
 - [ ] LIVE-2 `resolveProductDiscount`: spec returns the LicenseTemplate matching the promo code (yaml:192-222). With a
