@@ -15,7 +15,7 @@ from netlicensing.models.entities import ProductModuleValidation, ValidationResu
 from netlicensing.models.pagination import Page
 
 
-class InfoType(str, Enum):
+class InfoType(str, Enum):  # noqa: UP042
     ERROR = "ERROR"
     WARNING = "WARNING"
     INFO = "INFO"

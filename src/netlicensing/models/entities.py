@@ -12,7 +12,7 @@ from pydantic import AliasChoices, Field, field_validator, model_validator
 from netlicensing.models.base import FormValue, NetLicensingModel, serialize_form
 
 
-class _StrEnum(str, Enum):
+class _StrEnum(str, Enum):  # noqa: UP042 - keep str() semantics
     def __str__(self) -> str:
         return str(self.value)
 
