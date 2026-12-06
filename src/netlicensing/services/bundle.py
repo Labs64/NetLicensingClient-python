@@ -7,6 +7,7 @@ from typing import Any
 from netlicensing.models import Bundle, License, Page
 from netlicensing.models.response import page_from_response
 from netlicensing.services.base import ResourceService
+from netlicensing.services.helpers import quote_segment
 
 
 class BundleService(ResourceService[Bundle]):
@@ -57,7 +58,7 @@ class BundleService(ResourceService[Bundle]):
     def obtain(self, number: str, licensee_number: str, *, transaction_number: str | None = None) -> Page[License]:
         payload = self.client._request(
             "POST",
-            f"{self.endpoint}/{number}/obtain",
+            f"{self.endpoint}/{quote_segment(number)}/obtain",
             data={"licenseeNumber": licensee_number, "transactionNumber": transaction_number},
         )
         return page_from_response(payload, model=License, item_type="License")

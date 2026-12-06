@@ -8,7 +8,7 @@ from typing import Any, Generic, TypeVar
 from netlicensing.models import Page
 from netlicensing.models.base import NetLicensingModel
 from netlicensing.models.response import model_from_response, page_from_response
-from netlicensing.services.helpers import clean_params, encode_filter, merge_payload
+from netlicensing.services.helpers import clean_params, encode_filter, merge_payload, quote_segment
 
 ModelT = TypeVar("ModelT", bound=NetLicensingModel)
 
@@ -49,7 +49,7 @@ class ResourceService(Generic[ModelT]):
         self.client = client
 
     def get(self, number: str) -> ModelT:
-        payload = self.client._request("GET", f"{self.endpoint}/{number}")
+        payload = self.client._request("GET", f"{self.endpoint}/{quote_segment(number)}")
         return model_from_response(payload, model=self.model, item_type=self.item_type)
 
     def list(
@@ -118,10 +118,10 @@ class ResourceService(Generic[ModelT]):
         resource: ModelT | Mapping[str, Any] | None = None,
         **properties: Any,
     ) -> ModelT:
-        payload = self.client._request("POST", f"{self.endpoint}/{number}", data=merge_payload(resource, **properties))
+        payload = self.client._request("POST", f"{self.endpoint}/{quote_segment(number)}", data=merge_payload(resource, **properties))
         return model_from_response(payload, model=self.model, item_type=self.item_type)
 
     def delete(self, number: str, *, force_cascade: bool = False) -> bool:
         params = {"forceCascade": force_cascade} if force_cascade else None
-        self.client._request("DELETE", f"{self.endpoint}/{number}", params=params, expected_status={200, 202, 204})
+        self.client._request("DELETE", f"{self.endpoint}/{quote_segment(number)}", params=params, expected_status={200, 202, 204})
         return True

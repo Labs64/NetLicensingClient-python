@@ -6,6 +6,7 @@ from typing import Any
 
 from netlicensing.models import ApiKeyRole, Token, TokenType
 from netlicensing.services.base import ResourceService
+from netlicensing.services.helpers import quote_segment
 
 
 class TokenService(ResourceService[Token]):
@@ -66,5 +67,5 @@ class TokenService(ResourceService[Token]):
         )
 
     def delete(self, number: str, *, force_cascade: bool = False) -> bool:
-        self.client._request("DELETE", f"{self.endpoint}/{number}", expected_status={200, 202, 204})
+        self.client._request("DELETE", f"{self.endpoint}/{quote_segment(number)}", expected_status={200, 202, 204})
         return True

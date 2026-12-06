@@ -8,7 +8,7 @@ from typing import Any
 from netlicensing.models import Licensee, ValidationParameters, ValidationResult
 from netlicensing.models.response import validation_from_response
 from netlicensing.services.base import ResourceService
-from netlicensing.services.helpers import merge_payload
+from netlicensing.services.helpers import merge_payload, quote_segment
 
 
 class LicenseeService(ResourceService[Licensee]):
@@ -81,13 +81,13 @@ class LicenseeService(ResourceService[Licensee]):
             dryRun=dry_run,
             **extra_parameters,
         )
-        payload = self.client._request("POST", f"{self.endpoint}/{number}/validate", data=data)
+        payload = self.client._request("POST", f"{self.endpoint}/{quote_segment(number)}/validate", data=data)
         return validation_from_response(payload)
 
     def transfer(self, number: str, source_licensee_number: str) -> bool:
         self.client._request(
             "POST",
-            f"{self.endpoint}/{number}/transfer",
+            f"{self.endpoint}/{quote_segment(number)}/transfer",
             data={"sourceLicenseeNumber": source_licensee_number},
         )
         return True
