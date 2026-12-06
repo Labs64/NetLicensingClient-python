@@ -49,6 +49,14 @@ dev = [
   "ruff>=0.6",
   "types-pyyaml>=6",
   "twine>=5",
+  "lxml-stubs>=0.5",
+  # cryptography needs cffi, which does not build on Python 3.16 alphas yet: the XML-DSig tests skip there.
+  "netlicensing-client[xmldsig]; python_version < '3.16'",
+]
+# XML-DSig verification of signed validation responses (netlicensing.xmldsig).
+xmldsig = [
+  "cryptography>=42",
+  "lxml>=5.1",
 ]
 
 [project.urls]

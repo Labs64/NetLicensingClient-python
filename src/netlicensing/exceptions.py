@@ -67,3 +67,7 @@ class NetLicensingRateLimitError(NetLicensingHTTPError):
 
 class NetLicensingValidationError(NetLicensingError):
     """Raised when a client-side validation or response parsing error occurs."""
+
+
+class NetLicensingSignatureError(NetLicensingError):
+    """Raised when an XML-DSig signature is missing, malformed, unsupported, or does not verify."""

@@ -13,6 +13,7 @@ from netlicensing.exceptions import (
     NetLicensingNotFoundError,
     NetLicensingPaymentRequiredError,
     NetLicensingRateLimitError,
+    NetLicensingSignatureError,
     NetLicensingTimeoutError,
     NetLicensingValidationError,
 )
@@ -48,6 +49,7 @@ from netlicensing.models import (
     VatMode,
 )
 from netlicensing.services import LicensingModelService, ReportingService
+from netlicensing.xmldsig import contains_signature, verify_and_parse, verify_signature, verify_validation_file
 
 __all__ = [
     "ApiKeyRole",
@@ -73,6 +75,7 @@ __all__ = [
     "NetLicensingPaymentRequiredError",
     "NetLicensingRateLimitError",
     "NetLicensingNetworkError",
+    "NetLicensingSignatureError",
     "NetLicensingTimeoutError",
     "NetLicensingValidationError",
     "NodeSecretMode",
@@ -94,6 +97,10 @@ __all__ = [
     "ValidationParameters",
     "ValidationResult",
     "VatMode",
+    "contains_signature",
+    "verify_and_parse",
+    "verify_signature",
+    "verify_validation_file",
 ]
 
 __version__ = "0.1.0"
