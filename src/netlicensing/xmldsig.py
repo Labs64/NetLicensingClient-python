@@ -35,7 +35,7 @@ from netlicensing._xml import XMLInputError, normalize_input
 from netlicensing._xml import parse as _parse_stdlib
 from netlicensing.exceptions import NetLicensingSignatureError
 from netlicensing.models.entities import ValidationResult
-from netlicensing.models.response import validation_from_response, xml_to_envelope
+from netlicensing.models.response import XMLNestingError, validation_from_response, xml_to_envelope
 
 if TYPE_CHECKING:
     from cryptography.hazmat.primitives.asymmetric.types import PublicKeyTypes
@@ -145,7 +145,11 @@ def verify_and_parse(xml: str | bytes, public_key: str | bytes | None = None) ->
     outside the signed data cannot reach the caller.
     """
 
-    return xml_to_envelope(_verify(xml, public_key))
+    signed = _verify(xml, public_key)
+    try:
+        return xml_to_envelope(signed)
+    except XMLNestingError as exc:
+        raise _fail(f"Signed content refused: {exc}") from exc
 
 
 def verify_validation_file(xml: str | bytes, public_key: str | bytes) -> ValidationResult:

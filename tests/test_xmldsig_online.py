@@ -290,3 +290,23 @@ def test_relative_namespace_uris_raise_signature_errors_online(make_client, old_
     client = make_client(_xml(SIGNED.replace(*old_new, 1)))
     with pytest.raises(NetLicensingSignatureError, match="Cannot canonicalize"):
         client.validate("C-1", public_key=PUBLIC)
+
+
+@needs_extra
+@pytest.mark.parametrize("depth", [200, 500])
+def test_deeply_nested_signed_response_is_a_signature_error(make_client, depth):
+    from tests.xmldsig_helpers import sign
+
+    inner = b'<ns2:property name="a">b</ns2:property>'
+    for _ in range(depth):
+        inner = b'<ns2:list name="l">' + inner + b"</ns2:list>"
+    unsigned = (
+        b'<ns2:netlicensing xmlns:ns2="http://netlicensing.labs64.com/schema/context"><ns2:items>'
+        b'<ns2:item type="ProductModuleValidation">' + inner + b"</ns2:item></ns2:items></ns2:netlicensing>"
+    )
+    # Depth 200 is signed with the test key, so verification passes and the converter refuses the nesting;
+    # depth 500 exceeds libxml2's depth limit (huge_tree is off), so parsing for verification refuses it.
+    document = sign(unsigned) if depth < 256 else unsigned
+    client = make_client(_xml(document))
+    with pytest.raises(NetLicensingSignatureError, match="nested deeper than 64" if depth < 256 else "Malformed XML"):
+        client.validate("C-1", public_key=PUBLIC)

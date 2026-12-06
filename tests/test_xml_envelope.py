@@ -235,3 +235,40 @@ def test_ttl_forms(raw, expected):
     payload = {"items": {"item": []}, "ttl": raw}
     assert NetLicensingResponse.from_payload(payload).ttl == expected
     assert validation_from_response(payload).ttl == expected
+
+
+def _nested_lists(depth: int) -> str:
+    inner = '<property name="a">b</property>'
+    for _ in range(depth):
+        inner = f'<list name="l">{inner}</list>'
+    return f"<netlicensing {NS}><items><item type='X'>{inner}</item></items></netlicensing>"
+
+
+def test_nesting_up_to_the_limit_is_accepted():
+    from netlicensing.models.response import MAX_LIST_DEPTH
+
+    envelope = xml_to_envelope(_nested_lists(MAX_LIST_DEPTH))
+    assert envelope["items"]["item"][0]["list"][0]["name"] == "l"
+
+
+@pytest.mark.parametrize("depth", [65, 200, 500])
+def test_deeply_nested_lists_are_refused(depth):
+    from netlicensing.models.response import XMLNestingError
+
+    with pytest.raises(XMLNestingError, match="nested deeper than 64"):
+        xml_to_envelope(_nested_lists(depth))
+    assert issubclass(XMLNestingError, NetLicensingValidationError)
+
+
+@pytest.mark.parametrize("depth", [200, 500])
+@pytest.mark.parametrize("status", [200, 500])
+def test_deeply_nested_xml_response_raises_a_typed_error(make_client, depth, status):
+    import httpx
+
+    def handler(request):
+        return httpx.Response(
+            status, content=_nested_lists(depth).encode(), headers={"Content-Type": "application/xml"}
+        )
+
+    with pytest.raises(NetLicensingValidationError, match="nested deeper"):
+        make_client(handler).products.get("P-1")

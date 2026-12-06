@@ -116,6 +116,14 @@ def item_to_dict(item: Mapping[str, Any] | None, *, cast: bool = False) -> dict[
 
 
 CONTEXT_NS = "http://netlicensing.labs64.com/schema/context"
+#: Deepest ``<list>`` nesting accepted in an XML envelope (deeper input raises :class:`XMLNestingError`).
+MAX_LIST_DEPTH = 64
+
+
+class XMLNestingError(NetLicensingValidationError):
+    """An XML envelope nests ``<list>`` elements deeper than :data:`MAX_LIST_DEPTH`."""
+
+
 _PAGINATION_ATTRIBUTES = ("pagenumber", "itemsnumber", "totalpages", "totalitems", "hasnext")
 
 
@@ -174,10 +182,15 @@ def element_to_envelope(root: Any) -> dict[str, Any]:
     return envelope
 
 
-def _properties_and_lists(element: Any) -> dict[str, Any]:
+def _properties_and_lists(element: Any, depth: int = 0) -> dict[str, Any]:
+    if depth > MAX_LIST_DEPTH:
+        raise XMLNestingError(f"<list> elements nested deeper than {MAX_LIST_DEPTH} levels")
     return {
         "property": [{"name": prop.get("name"), "value": _text(prop)} for prop in _children(element, "property")],
-        "list": [{"name": child.get("name"), **_properties_and_lists(child)} for child in _children(element, "list")],
+        "list": [
+            {"name": child.get("name"), **_properties_and_lists(child, depth + 1)}
+            for child in _children(element, "list")
+        ],
     }
 
 

@@ -21,7 +21,7 @@ from netlicensing.exceptions import (
     NetLicensingTimeoutError,
     NetLicensingValidationError,
 )
-from netlicensing.models.response import NetLicensingResponse, response_message, xml_to_envelope
+from netlicensing.models.response import NetLicensingResponse, XMLNestingError, response_message, xml_to_envelope
 
 if TYPE_CHECKING:
     from netlicensing.config import NetLicensingConfig
@@ -252,6 +252,8 @@ def parse_payload(response: httpx.Response) -> Any:
     if "xml" in content_type or (not content_type and response.content.lstrip().startswith(b"<")):
         try:
             return xml_to_envelope(response.content)
+        except XMLNestingError:
+            raise
         except NetLicensingValidationError:
             pass  # not a NetLicensing XML envelope: fall through (JSON mislabelled as XML, HTML, text)
     if content_type.startswith("text/html") and response.is_success:
@@ -265,7 +267,12 @@ def parse_payload(response: httpx.Response) -> Any:
 def check_response(response: httpx.Response, spec: RequestSpec) -> Any:
     """Return the parsed payload (the raw bytes if ``spec.raw_body``) or raise the matching typed error."""
 
-    payload = parse_payload(response)
+    try:
+        payload = parse_payload(response)
+    except XMLNestingError:
+        if not spec.raw_body:
+            raise
+        payload = None  # the raw body goes to the verifier, which refuses it with a signature error
     request_id = response.headers.get("X-Request-Id") or response.headers.get("X-Correlation-Id")
     errors = []
     if isinstance(payload, Mapping):
