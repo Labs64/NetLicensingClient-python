@@ -9,6 +9,7 @@ import pytest
 from netlicensing import (
     ApiKeyRole,
     AsyncNetLicensingClient,
+    Chart,
     LicenseType,
     LicensingModel,
     NetLicensingClient,
@@ -16,7 +17,8 @@ from netlicensing import (
     NetLicensingNotFoundError,
     TimeVolumePeriod,
 )
-from tests.live.conftest import PREFIX_ROOT, CleanupRegistry, find_strays, make_live_client
+from tests.live.conftest import CleanupRegistry, find_strays, make_live_client
+from tests.live.helpers import PREFIX_ROOT
 
 pytestmark = pytest.mark.integration
 
@@ -91,13 +93,6 @@ def test_end_to_end_sync(live_client: NetLicensingClient, cleanup_registry: Clea
     assert "TryAndBuy" in c.utility.list_licensing_models()
     assert "EUR" in c.utility.list_currencies()
 
-    # reporting: the demo vendor's behavior is recorded in docs/spec-coverage.md (LIVE-n), not asserted
-    try:
-        chart = c.reporting.get("requests-day")
-        print(f"LIVE-REPORTING requests-day ok: {type(chart).__name__}")
-    except NetLicensingHTTPError as exc:
-        print(f"LIVE-REPORTING requests-day HTTP {exc.status_code} error_id={exc.error_id}")
-
     # shop token
     shop = c.tokens.create_shop_token(
         licensee_number,
@@ -112,6 +107,31 @@ def test_end_to_end_sync(live_client: NetLicensingClient, cleanup_registry: Clea
     c.licenses.delete(license_number)
     with pytest.raises(NetLicensingNotFoundError):
         c.licenses.get(license_number)
+
+
+def _assert_chart(chart: object) -> None:
+    assert isinstance(chart, Chart)
+    assert hasattr(chart, "data")
+
+
+def test_reporting_requests_day(live_client: NetLicensingClient) -> None:
+    try:
+        chart = live_client.reporting.get("requests-day")
+    except NetLicensingHTTPError as exc:
+        if exc.status_code in (400, 403):  # the vendor may not be permitted to report: a finding, not a failure
+            pytest.skip(f"reporting not available to the demo vendor: HTTP {exc.status_code} {exc.error_id}")
+        raise
+    _assert_chart(chart)
+
+
+async def test_reporting_requests_day_async(live_async_client: AsyncNetLicensingClient) -> None:
+    try:
+        chart = await live_async_client.reporting.get("requests-day")
+    except NetLicensingHTTPError as exc:
+        if exc.status_code in (400, 403):
+            pytest.skip(f"reporting not available to the demo vendor: HTTP {exc.status_code} {exc.error_id}")
+        raise
+    _assert_chart(chart)
 
 
 async def test_end_to_end_async(live_async_client: AsyncNetLicensingClient, cleanup_registry: CleanupRegistry) -> None:
@@ -161,12 +181,6 @@ async def test_end_to_end_async(live_async_client: AsyncNetLicensingClient, clea
     assert "TIMEVOLUME" in await c.utility.list_license_types()
     assert "Subscription" in await c.utility.list_licensing_models()
     assert "EUR" in await c.utility.list_currencies()
-    try:
-        await c.reporting.get("requests-day")
-        print("LIVE-REPORTING async requests-day ok")
-    except NetLicensingHTTPError as exc:
-        print(f"LIVE-REPORTING async requests-day HTTP {exc.status_code} error_id={exc.error_id}")
-
     shop = await c.tokens.create_shop_token(
         licensee_number, success_url="https://example.com/ok", cancel_url="https://example.com/cancel"
     )
@@ -179,5 +193,5 @@ def test_cleanup_leaves_no_strays(live_prefix: str) -> None:
 
     assert live_prefix.startswith(PREFIX_ROOT)
     with make_live_client() as client:
-        strays = find_strays(client)
-    assert not strays, f"PYTEST- entities left on the demo account: {strays}"
+        strays = find_strays(client, live_prefix)
+    assert not strays, f"entities of this session left on the demo account: {strays}"

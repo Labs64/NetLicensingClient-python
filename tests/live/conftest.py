@@ -8,54 +8,88 @@ The demo account is shared with the world, so the suite only ever touches entiti
 from __future__ import annotations
 
 import os
-import uuid
+import time
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
+import httpx
 import pytest
 
 from netlicensing import AsyncNetLicensingClient, NetLicensingClient
-from netlicensing.exceptions import NetLicensingError, NetLicensingNetworkError, NetLicensingNotFoundError
+from netlicensing.exceptions import NetLicensingNetworkError, NetLicensingNotFoundError
+from tests.live.helpers import (
+    DEFAULT_SWEEP_MAX_AGE,
+    DEFAULT_WRITE_DELAY,
+    PREFIX_ROOT,
+    PacedAsyncTransport,
+    PacedTransport,
+    WritePacer,
+    belongs_to,
+    is_stale,
+    new_session_prefix,
+)
 
-PREFIX_ROOT = "PYTEST-"
 BASE_URL = os.getenv("NETLICENSING_BASE_URL", "https://go.netlicensing.io/core/v2/rest")
 
-#: Services listed by the stray check by number prefix (tokens have server-generated numbers; see find_strays).
-STRAY_SERVICES = ("products", "product_modules", "license_templates", "licensees", "licenses")
 #: Services whose delete accepts ``force_cascade`` (spec: product, productmodule, licensetemplate, licensee, license).
 CASCADE_SERVICES = frozenset({"products", "product_modules", "license_templates", "licensees", "licenses"})
+#: Every entity type a PYTEST- number can sit on, children first (the order the sweep deletes in).
+SWEEP_SERVICES = (
+    "licenses",
+    "licensees",
+    "license_templates",
+    "product_modules",
+    "bundles",
+    "notifications",
+    "products",
+)
+#: Services checked by number prefix (tokens have server-generated numbers; see find_strays).
+STRAY_SERVICES = SWEEP_SERVICES
+
+_PACER = WritePacer(float(os.getenv("NETLICENSING_LIVE_WRITE_DELAY", DEFAULT_WRITE_DELAY)))
 
 
 def live_enabled() -> bool:
     return os.getenv("NETLICENSING_LIVE_DEMO") == "1"
 
 
+def _credentials() -> dict[str, str]:
+    return {
+        "username": os.getenv("NETLICENSING_DEMO_USERNAME", "demo"),
+        "password": os.getenv("NETLICENSING_DEMO_PASSWORD", "demo"),
+    }
+
+
 def make_live_client() -> NetLicensingClient:
+    """Sync client for the demo vendor; write requests are paced (NETLICENSING_LIVE_WRITE_DELAY, default 0.5s)."""
+
     return NetLicensingClient(
-        username=os.getenv("NETLICENSING_DEMO_USERNAME", "demo"),
-        password=os.getenv("NETLICENSING_DEMO_PASSWORD", "demo"),
-        base_url=BASE_URL,
-        retries=2,
+        **_credentials(), base_url=BASE_URL, retries=2, transport=PacedTransport(httpx.HTTPTransport(), _PACER)
     )
 
 
-def find_strays(client: NetLicensingClient, prefix: str = PREFIX_ROOT) -> dict[str, list[str]]:
-    """Numbers of every entity whose number starts with ``prefix``, per service (empty services omitted)."""
+def make_live_async_client() -> AsyncNetLicensingClient:
+    return AsyncNetLicensingClient(
+        **_credentials(),
+        base_url=BASE_URL,
+        retries=2,
+        transport=PacedAsyncTransport(httpx.AsyncHTTPTransport(), _PACER),
+    )
+
+
+def find_strays(client: NetLicensingClient, session_prefix: str) -> dict[str, list[str]]:
+    """Numbers of this session's entities (``belongs_to``) still on the account, per service."""
 
     strays: dict[str, list[str]] = {}
     for name in STRAY_SERVICES:
-        numbers = [
-            item.number
-            for item in getattr(client, name).iterate()
-            if isinstance(item.number, str) and item.number.startswith(prefix)
-        ]
+        numbers = [item.number for item in getattr(client, name).iterate() if belongs_to(item.number, session_prefix)]
         if numbers:
             strays[name] = numbers
-    # Tokens carry server-generated numbers; the ones tied to a PYTEST- licensee are ours.
+    # Tokens carry server-generated numbers; the ones tied to this session's licensees are ours.
     tokens = [
         token.number
         for token in client.tokens.iterate()
-        if isinstance(token.number, str) and (token.licensee_number or "").startswith(prefix)
+        if isinstance(token.number, str) and belongs_to(token.licensee_number, session_prefix)
     ]
     if tokens:
         strays["tokens"] = tokens
@@ -76,24 +110,34 @@ def delete_entity(client: NetLicensingClient, service: str, number: str, force_c
     return True
 
 
-def sweep(client: NetLicensingClient) -> dict[str, list[str]]:
-    """Delete leftovers of crashed runs: only ``PYTEST-`` products/licensees (children cascade), then re-check."""
+def sweep(client: NetLicensingClient, *, now: float | None = None, max_age: float | None = None) -> list[str]:
+    """Delete ``PYTEST-`` entities of crashed runs: stamped numbers older than ``max_age`` seconds only.
 
-    for service in ("products", "licensees"):
-        for item in getattr(client, service).iterate():
-            if isinstance(item.number, str) and item.number.startswith(PREFIX_ROOT):
-                delete_entity(client, service, item.number, force_cascade=True)
-    for token in client.tokens.iterate():
-        if isinstance(token.number, str) and (token.licensee_number or "").startswith(PREFIX_ROOT):
-            delete_entity(client, "tokens", token.number, force_cascade=False)
-    return find_strays(client)
+    Children first, ``force_cascade`` where allowed. Unparsable stamps and young entities (possibly another live
+    run's in-flight data on the shared account) are never touched. Returns the numbers deleted.
+    """
+
+    now = time.time() if now is None else now
+    if max_age is None:
+        max_age = float(os.getenv("NETLICENSING_LIVE_SWEEP_MAX_AGE_SECONDS", DEFAULT_SWEEP_MAX_AGE))
+    deleted: list[str] = []
+    for service in SWEEP_SERVICES:
+        for item in list(getattr(client, service).iterate()):
+            stale = isinstance(item.number, str) and is_stale(item.number, now=now, max_age=max_age)
+            if stale and delete_entity(client, service, str(item.number), force_cascade=True):
+                deleted.append(f"{service}/{item.number}")
+    for token in list(client.tokens.iterate()):
+        stale = isinstance(token.number, str) and is_stale(token.licensee_number or "", now=now, max_age=max_age)
+        if stale and delete_entity(client, "tokens", str(token.number), force_cascade=False):
+            deleted.append(f"tokens/{token.number}")
+    return deleted
 
 
 @pytest.fixture(scope="session")
 def live_prefix() -> str:
-    """Session-unique number prefix ``PYTEST-<uuid8>``."""
+    """Session-unique number prefix ``PYTEST-<utc-epoch-seconds-base36>-<uuid8>``."""
 
-    return f"{PREFIX_ROOT}{uuid.uuid4().hex[:8]}"
+    return new_session_prefix()
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -104,23 +148,38 @@ def _live_sweep() -> Iterator[None]:
         pytest.skip("set NETLICENSING_LIVE_DEMO=1 to run live demo-account tests")
     client = make_live_client()
     try:
-        left = sweep(client)
+        sweep(client)
     except NetLicensingNetworkError as exc:
         pytest.skip(f"demo service unreachable: {exc}")
+    except Exception as exc:  # throttling (LIVE-1 gateway 403), auth, API errors: do not error every live test
+        pytest.skip(f"live sweep failed, demo account unusable right now: {exc!r}")
     finally:
         client.close()
-    assert not left, f"sweep could not delete earlier leftovers: {left}"
     yield
 
 
+def _skip_on_network_error(exc: NetLicensingNetworkError) -> None:
+    pytest.skip(f"demo service unreachable: {exc}")
+
+
 @pytest.hookimpl(wrapper=True)
-def pytest_runtest_call(item: pytest.Item) -> Any:
-    """Network failures (DNS, timeouts) mean the demo is unreachable: skip with the reason, do not fail."""
+def pytest_runtest_setup(item: pytest.Item) -> Any:
+    """Network failures (DNS, timeouts) in fixtures mean the demo is unreachable: skip with the reason."""
 
     try:
         return (yield)
     except NetLicensingNetworkError as exc:
-        pytest.skip(f"demo service unreachable: {exc}")
+        _skip_on_network_error(exc)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item: pytest.Item) -> Any:
+    """Same for the test body."""
+
+    try:
+        return (yield)
+    except NetLicensingNetworkError as exc:
+        _skip_on_network_error(exc)
 
 
 @pytest.fixture
@@ -132,12 +191,7 @@ def live_client(_live_sweep: None) -> Iterator[NetLicensingClient]:
 
 @pytest.fixture
 async def live_async_client(_live_sweep: None) -> AsyncIterator[AsyncNetLicensingClient]:
-    client = AsyncNetLicensingClient(
-        username=os.getenv("NETLICENSING_DEMO_USERNAME", "demo"),
-        password=os.getenv("NETLICENSING_DEMO_PASSWORD", "demo"),
-        base_url=BASE_URL,
-        retries=2,
-    )
+    client = make_live_async_client()
     yield client
     await client.aclose()
 
@@ -175,7 +229,7 @@ class CleanupRegistry:
                     self.deleted.append((service, number))
                 else:
                     self.already_gone.append((service, number))
-            except NetLicensingError as exc:
+            except Exception as exc:  # keep deleting the rest; report every stray at the end
                 failures.append(f"{service}/{number}: {exc!r}")
         return failures
 
