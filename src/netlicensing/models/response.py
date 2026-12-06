@@ -93,20 +93,25 @@ def validation_from_response(payload: Mapping[str, Any] | None) -> ValidationRes
     return ValidationResult(validations=validations, ttl=response.ttl)
 
 
-def item_to_dict(item: Mapping[str, Any] | None) -> dict[str, Any]:
-    """Convert an API item/list envelope to a flat Python mapping."""
+def item_to_dict(item: Mapping[str, Any] | None, *, cast: bool = False) -> dict[str, Any]:
+    """Convert an API item/list envelope to a flat Python mapping.
+
+    The API sends every property value as a string; values stay strings unless
+    ``cast=True`` (blanket true/false/null/JSON coercion). Typed model fields
+    are coerced by pydantic instead.
+    """
 
     if not item:
         return {}
     result: dict[str, Any] = {}
     for prop in _ensure_list(item.get("property")):
         if isinstance(prop, Mapping) and "name" in prop:
-            result[str(prop["name"])] = _cast_value(prop.get("value"))
+            result[str(prop["name"])] = _cast_value(prop.get("value")) if cast else prop.get("value")
     for list_item in _ensure_list(item.get("list")):
         if isinstance(list_item, Mapping) and "name" in list_item:
             name = str(list_item["name"])
             result.setdefault(name, [])
-            result[name].append(item_to_dict(list_item))
+            result[name].append(item_to_dict(list_item, cast=cast))
     return result
 
 
