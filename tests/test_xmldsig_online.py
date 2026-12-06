@@ -273,3 +273,18 @@ async def test_async_xml_error_envelope_maps_to_typed_errors(make_async_client):
     client = make_async_client(_xml(NOT_FOUND, 400))
     with pytest.raises(NetLicensingNotFoundError):
         await client.licensees.validate("C-1", verify_signature=True, public_key=PUBLIC)
+
+
+@needs_extra
+@pytest.mark.parametrize(
+    "old_new",
+    [
+        (b'xmlns:ns2="http://netlicensing.labs64.com/schema/context"', b'xmlns:ns2="relative/ns"'),
+        (b"<ns2:infos/>", b'<r:x xmlns:r="rel"/>'),
+        (b"<SignedInfo>", b'<SignedInfo xmlns:q="rel">'),
+    ],
+)
+def test_relative_namespace_uris_raise_signature_errors_online(make_client, old_new):
+    client = make_client(_xml(SIGNED.replace(*old_new, 1)))
+    with pytest.raises(NetLicensingSignatureError, match="Cannot canonicalize"):
+        client.validate("C-1", public_key=PUBLIC)

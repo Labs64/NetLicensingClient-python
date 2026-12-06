@@ -675,3 +675,33 @@ def test_lxml_parse_errors_are_signature_errors():
 
     with pytest.raises(NetLicensingSignatureError, match="Malformed XML"):
         _parse_lxml(b"<a>", None)
+
+
+# --- review fixes -----------------------------------------------------------------------------------------
+
+RELATIVE_NS_CASES = [
+    pytest.param(
+        lambda doc: doc.replace(
+            b'xmlns:ns2="http://netlicensing.labs64.com/schema/context"', b'xmlns:ns2="relative/ns"'
+        ),
+        True,
+        id="root",
+    ),
+    pytest.param(lambda doc: doc.replace(b"<ns2:infos/>", b'<r:x xmlns:r="rel"/>'), True, id="content"),
+    pytest.param(lambda doc: doc.replace(b"<SignedInfo>", b'<SignedInfo xmlns:q="rel">'), True, id="signed-info"),
+    pytest.param(
+        lambda doc: doc.replace(
+            b'xmlns:ns2="http://netlicensing.labs64.com/schema/context"', b'xmlns:ns2="relative/ns"'
+        ),
+        False,
+        id="inline",
+    ),
+]
+
+
+@needs_extra
+@pytest.mark.parametrize(("mutate", "pinned"), RELATIVE_NS_CASES)
+def test_relative_namespace_uris_raise_signature_errors(mutate, pinned):
+    document = mutate(sign(unsigned_nlic(), key_info=_key_info(_certificate(_test_private_key()))))
+    with pytest.raises(NetLicensingSignatureError, match="Cannot canonicalize"):
+        verify_signature(document, PUBLIC if pinned else None)

@@ -389,13 +389,11 @@ def _c14n_subtree(element: etree._Element, *, with_comments: bool) -> bytes:
     apex.text = element.text
     for child in element:
         apex.append(copy.deepcopy(child))
-    return etree.tostring(apex, method="c14n", with_comments=with_comments)
+    return _canonicalize(apex, with_comments=with_comments)
 
 
 def _enveloped_bytes(data: bytes, encoding: str | None) -> bytes:
     """URI="" + enveloped-signature + C14N 1.0 without comments, on a fresh parse of the input."""
-
-    from lxml import etree
 
     tree = _parse_lxml(data, encoding)
     signature = _the_signature(tree)
@@ -408,7 +406,18 @@ def _enveloped_bytes(data: bytes, encoding: str | None) -> bytes:
         else:
             parent.text = (parent.text or "") + signature.tail
     parent.remove(signature)
-    return etree.tostring(tree, method="c14n", with_comments=False)
+    return _canonicalize(tree, with_comments=False)
+
+
+def _canonicalize(node: etree._Element | etree._ElementTree, *, with_comments: bool) -> bytes:
+    """C14N 1.0 of a whole (sub)document; libxml2 refuses some input (e.g. relative namespace URIs)."""
+
+    from lxml import etree
+
+    try:
+        return etree.tostring(node, method="c14n", with_comments=with_comments)
+    except etree.C14NError as exc:
+        raise _fail(f"Cannot canonicalize the document (for example, a relative namespace URI): {exc}") from exc
 
 
 def _xpath_bytes(data: bytes, encoding: str | None, reference: _Reference) -> bytes:
