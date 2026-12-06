@@ -23,6 +23,7 @@ from netlicensing import (
     NetLicensingPaymentRequiredError,
     NetLicensingRateLimitError,
     NetLicensingTimeoutError,
+    NetLicensingValidationError,
     NotificationProtocol,
     TokenType,
     TransactionStatus,
@@ -541,3 +542,16 @@ def test_exports():
     assert netlicensing.AsyncNetLicensingClient is AsyncNetLicensingClient is AioExport
     assert "AsyncNetLicensingClient" in netlicensing.__all__
     assert netlicensing.NetLicensing is netlicensing.NetLicensingClient
+
+
+async def test_async_invalid_json_body_maps_to_typed_errors(make_async_client):
+    def bad(status):
+        return lambda request: httpx.Response(
+            status, content=b"not json", headers={"Content-Type": "application/json"}, request=request
+        )
+
+    with pytest.raises(NetLicensingHTTPError) as exc_info:
+        await make_async_client(bad(400)).products.get("P-1")
+    assert exc_info.value.status_code == 400
+    with pytest.raises(NetLicensingValidationError, match="invalid JSON"):
+        await make_async_client(bad(200)).products.get("P-1")

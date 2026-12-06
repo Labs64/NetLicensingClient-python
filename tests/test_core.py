@@ -27,6 +27,7 @@ from netlicensing.exceptions import (
     NetLicensingPaymentRequiredError,
     NetLicensingRateLimitError,
     NetLicensingTimeoutError,
+    NetLicensingValidationError,
 )
 
 POLICY = RetryPolicy(retries=2, backoff=0.25, max_retry_after=60.0)
@@ -312,3 +313,23 @@ def test_check_response_403_plain_text_is_generic_http_error():
 def test_check_response_auth_error_kept(status, kwargs):
     with pytest.raises(NetLicensingAuthError):
         check_response(_resp(status, **kwargs), SPEC)
+
+
+def _bad_json_response(status: int) -> httpx.Response:
+    request = httpx.Request("GET", "https://example.test/core/v2/rest/product")
+    return httpx.Response(status, content=b"<html>oops", headers={"Content-Type": "application/json"}, request=request)
+
+
+def test_parse_payload_invalid_json_falls_back_to_text_on_error_status():
+    assert parse_payload(_bad_json_response(502)) == "<html>oops"
+
+
+def test_check_response_invalid_json_on_error_status_raises_typed_http_error():
+    with pytest.raises(NetLicensingHTTPError) as exc_info:
+        check_response(_bad_json_response(502), RequestSpec("GET", "product"))
+    assert exc_info.value.status_code == 502
+
+
+def test_check_response_invalid_json_on_success_raises_validation_error():
+    with pytest.raises(NetLicensingValidationError, match="invalid JSON in response"):
+        check_response(_bad_json_response(200), RequestSpec("GET", "product"))

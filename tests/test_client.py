@@ -12,6 +12,7 @@ from netlicensing import (
     NetLicensingHTTPError,
     NetLicensingNetworkError,
     NetLicensingTimeoutError,
+    NetLicensingValidationError,
 )
 from netlicensing.config import NetLicensingConfig
 from tests.conftest import envelope, validation_envelope
@@ -410,3 +411,16 @@ def test_retry_after_inf_with_default_cap_raises_without_sleeping():
     with patch("netlicensing.client.time.sleep") as sleep, pytest.raises(NetLicensingRateLimitError):
         client.products.get("P-1")
     sleep.assert_not_called()
+
+
+def test_invalid_json_body_maps_to_typed_errors(make_client):
+    def bad(status):
+        return lambda request: httpx.Response(
+            status, content=b"not json", headers={"Content-Type": "application/json"}, request=request
+        )
+
+    with pytest.raises(NetLicensingHTTPError) as exc_info:
+        make_client(bad(400)).products.get("P-1")
+    assert exc_info.value.status_code == 400
+    with pytest.raises(NetLicensingValidationError, match="invalid JSON"):
+        make_client(bad(200)).products.get("P-1")

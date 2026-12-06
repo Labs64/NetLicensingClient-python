@@ -248,7 +248,12 @@ def parse_payload(response: httpx.Response) -> Any:
         return None
     content_type = response.headers.get("Content-Type", "").lower()
     if "json" in content_type:
-        return response.json()
+        try:
+            return response.json()
+        except ValueError:
+            if response.is_success:
+                raise NetLicensingValidationError("invalid JSON in response") from None
+            return response.text  # error status with a broken JSON body: the typed HTTP error carries the text
     if "xml" in content_type or (not content_type and response.content.lstrip().startswith(b"<")):
         try:
             return xml_to_envelope(response.content)
@@ -269,7 +274,7 @@ def check_response(response: httpx.Response, spec: RequestSpec) -> Any:
 
     try:
         payload = parse_payload(response)
-    except XMLNestingError:
+    except (XMLNestingError, NetLicensingValidationError):
         if not spec.raw_body:
             raise
         payload = None  # the raw body goes to the verifier, which refuses it with a signature error
