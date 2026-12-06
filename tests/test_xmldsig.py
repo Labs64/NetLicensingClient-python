@@ -221,7 +221,7 @@ def test_offline_validation_file_from_the_java_demo():
 @needs_extra
 @pytest.mark.parametrize("key", [None, "", b""])
 def test_offline_validation_requires_a_key(key):
-    with pytest.raises(ValueError, match="public key"):
+    with pytest.raises(NetLicensingSignatureError, match="needs the vendor public key"):
         verify_validation_file(fixture("Isb-DEMO.xml"), key)
 
 

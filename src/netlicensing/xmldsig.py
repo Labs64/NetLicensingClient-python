@@ -166,11 +166,12 @@ def verify_and_parse(xml: str | bytes, public_key: str | bytes | None = None) ->
 def verify_validation_file(xml: str | bytes, public_key: str | bytes) -> ValidationResult:
     """Offline validation: verify a stored validation response against the vendor public key and parse it.
 
-    ``public_key`` is required: verifying offline against the key inside the file proves nothing.
+    ``public_key`` is required: verifying offline against the key inside the file proves nothing. A missing
+    key raises :class:`~netlicensing.exceptions.NetLicensingSignatureError`, like the online path.
     """
 
     if not public_key:
-        raise ValueError("verify_validation_file needs the vendor public key (PEM)")
+        raise _fail("verify_validation_file needs the vendor public key (PEM)")
     return validation_from_response(verify_and_parse(xml, public_key))
 
 
