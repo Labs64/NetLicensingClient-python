@@ -505,3 +505,12 @@ def test_validation_service_delegates_to_licensees(make_client):
     client = make_client(handler)
     result = client.validation.validate("CUST-1", product_number="P-1")
     assert result.is_valid()
+
+
+def test_config_repr_hides_secrets():
+    from netlicensing.config import NetLicensingConfig
+
+    config = NetLicensingConfig(api_key="SECRET-KEY", username="u", password="SECRET-PASSWORD")
+    text = repr(config)
+    assert "SECRET-KEY" not in text and "SECRET-PASSWORD" not in text
+    assert config.api_key == "SECRET-KEY"

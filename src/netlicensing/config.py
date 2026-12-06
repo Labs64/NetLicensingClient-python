@@ -24,9 +24,9 @@ class NetLicensingConfig:
     """
 
     base_url: str = DEFAULT_BASE_URL
-    api_key: str | None = None
+    api_key: str | None = field(default=None, repr=False)  # secrets stay out of repr() and tracebacks
     username: str | None = None
-    password: str | None = None
+    password: str | None = field(default=None, repr=False)
     vendor_number: str | None = None
     timeout: float = DEFAULT_TIMEOUT
     connect_timeout: float = DEFAULT_CONNECT_TIMEOUT
