@@ -3,9 +3,31 @@ from __future__ import annotations
 import math
 from datetime import UTC, datetime
 
+import httpx
 import pytest
 
-from netlicensing._core import RetryPolicy, parse_retry_after
+from netlicensing._core import (
+    RequestSpec,
+    RetryPolicy,
+    build_auth,
+    build_default_headers,
+    build_request,
+    build_timeout,
+    check_response,
+    next_action,
+    parse_payload,
+    parse_retry_after,
+)
+from netlicensing.config import NetLicensingConfig
+from netlicensing.exceptions import (
+    NetLicensingAuthError,
+    NetLicensingHTTPError,
+    NetLicensingNetworkError,
+    NetLicensingNotFoundError,
+    NetLicensingPaymentRequiredError,
+    NetLicensingRateLimitError,
+    NetLicensingTimeoutError,
+)
 
 POLICY = RetryPolicy(retries=2, backoff=0.25, max_retry_after=60.0)
 
@@ -81,32 +103,6 @@ def test_parse_retry_after_http_date():
 
 def test_parse_retry_after_garbage_date():
     assert parse_retry_after("Not, 99 Foo 2026 25:61:61 GMT") is None
-
-
-# --- Task 6a: shared sans-I/O core -------------------------------------------------
-
-import httpx  # noqa: E402
-
-from netlicensing._core import (  # noqa: E402
-    RequestSpec,
-    build_auth,
-    build_default_headers,
-    build_request,
-    build_timeout,
-    check_response,
-    next_action,
-    parse_payload,
-)
-from netlicensing.config import NetLicensingConfig  # noqa: E402
-from netlicensing.exceptions import (  # noqa: E402
-    NetLicensingAuthError,
-    NetLicensingHTTPError,
-    NetLicensingNetworkError,
-    NetLicensingNotFoundError,
-    NetLicensingPaymentRequiredError,
-    NetLicensingRateLimitError,
-    NetLicensingTimeoutError,
-)
 
 
 def test_build_request_normalises():
@@ -240,3 +236,17 @@ def test_client_helpers():
     assert headers["User-Agent"] == "NetLicensing/Python 9" and headers["X-A"] == "1"
     assert build_timeout(cfg).connect == cfg.connect_timeout
     assert isinstance(SPEC, RequestSpec)
+
+
+def test_config_rejects_non_finite_max_retry_after():
+    for bad in (float("inf"), float("nan"), -1.0):
+        with pytest.raises(ValueError):
+            NetLicensingConfig(max_retry_after=bad)
+
+
+def test_delay_never_non_finite():
+    p = RetryPolicy(2, 0.5, math.inf)
+    assert p.delay(0, math.inf) == 0.5
+    assert p.delay(0, math.nan) == 0.5
+    assert RetryPolicy(2, 0.5, 10.0).delay(0, 99.0) == 10.0
+    assert math.isfinite(p.delay(0, 3.0))

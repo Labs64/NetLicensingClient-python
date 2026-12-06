@@ -64,7 +64,9 @@ class RetryPolicy:
 
     def delay(self, attempt: int, retry_after: float | None = None) -> float:
         if retry_after is not None:
-            return retry_after
+            capped = min(retry_after, self.max_retry_after)
+            if math.isfinite(capped) and capped >= 0:
+                return capped
         return self.backoff * (2**attempt) if self.backoff > 0 else 0.0
 
 

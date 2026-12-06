@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -37,8 +38,8 @@ class NetLicensingConfig:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "base_url", self.base_url.rstrip("/"))
-        if not (self.max_retry_after >= 0):
-            raise ValueError("max_retry_after must be >= 0")
+        if not (math.isfinite(self.max_retry_after) and self.max_retry_after >= 0):
+            raise ValueError("max_retry_after must be a finite number >= 0")
 
     @classmethod
     def from_env(

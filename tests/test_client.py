@@ -387,3 +387,15 @@ def test_max_retry_after_is_configurable(monkeypatch):
     assert NetLicensingConfig().max_retry_after == 60.0
     with pytest.raises(ValueError):
         NetLicensingConfig(max_retry_after=-1)
+
+
+def test_retry_after_inf_with_default_cap_raises_without_sleeping():
+    from unittest.mock import patch
+
+    from netlicensing import NetLicensingRateLimitError
+
+    seen: list[httpx.Request] = []
+    client = _client(_flaky(seen, 429, {"Retry-After": "1e999"}))
+    with patch("netlicensing.client.time.sleep") as sleep, pytest.raises(NetLicensingRateLimitError):
+        client.products.get("P-1")
+    sleep.assert_not_called()
