@@ -98,8 +98,8 @@ def test_product_discount_empty_when_fields_missing():
 
 
 def test_licensee_aliases_split():
-    l = Licensee.model_validate({"number": "C-1", "aliases": "A,B,C"})
-    assert l.aliases == ["A", "B", "C"]
+    lic = Licensee.model_validate({"number": "C-1", "aliases": "A,B,C"})
+    assert lic.aliases == ["A", "B", "C"]
 
 
 def test_notification_events_serialized_as_csv():

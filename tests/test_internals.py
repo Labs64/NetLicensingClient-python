@@ -321,8 +321,8 @@ def test_product_module_to_form():
 def test_licensee_to_form():
     from netlicensing.models import Licensee
 
-    l = Licensee(number="C-1", active=True, inUse=True)
-    form = l.to_form()
+    lic = Licensee(number="C-1", active=True, inUse=True)
+    form = lic.to_form()
     assert form["number"] == "C-1"
     assert "inUse" not in form
 
@@ -351,8 +351,8 @@ def test_transaction_to_form():
 def test_licensee_split_aliases_non_string_passthrough():
     from netlicensing.models import Licensee
 
-    l = Licensee.model_validate({"number": "C-1", "aliases": ["A", "B"]})
-    assert l.aliases == ["A", "B"]
+    lic = Licensee.model_validate({"number": "C-1", "aliases": ["A", "B"]})
+    assert lic.aliases == ["A", "B"]
 
 
 def test_bundle_split_numbers_non_string_passthrough():

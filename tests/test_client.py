@@ -102,7 +102,6 @@ def test_timeout_error_is_wrapped():
 
 
 def test_context_manager_closes_client():
-    call_log: list[str] = []
     handler = lambda req: httpx.Response(204, request=req)  # noqa: E731
 
     with NetLicensingClient(
