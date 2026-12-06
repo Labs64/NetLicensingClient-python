@@ -37,7 +37,7 @@ class NetLicensingConfig:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "base_url", self.base_url.rstrip("/"))
-        if self.max_retry_after < 0:
+        if not (self.max_retry_after >= 0):
             raise ValueError("max_retry_after must be >= 0")
 
     @classmethod

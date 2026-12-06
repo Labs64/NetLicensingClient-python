@@ -1,11 +1,29 @@
-"""Pure retry-policy logic (no I/O) shared by the transport layers."""
+"""Pure (no I/O) request building, response checking and retry logic shared by the sync and async clients."""
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from typing import TYPE_CHECKING, Any
+
+import httpx
+
+from netlicensing.exceptions import (
+    NetLicensingAuthError,
+    NetLicensingHTTPError,
+    NetLicensingNetworkError,
+    NetLicensingNotFoundError,
+    NetLicensingPaymentRequiredError,
+    NetLicensingRateLimitError,
+    NetLicensingTimeoutError,
+)
+from netlicensing.models.response import NetLicensingResponse, response_message
+
+if TYPE_CHECKING:
+    from netlicensing.config import NetLicensingConfig
 
 RETRYABLE_STATUS = frozenset({408, 429, 500, 502, 503, 504})
 IDEMPOTENT_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -21,6 +39,14 @@ class RetryPolicy:
     retries: int
     backoff: float
     max_retry_after: float
+
+    @classmethod
+    def from_config(cls, config: NetLicensingConfig, *, retry: bool = True) -> RetryPolicy:
+        """Build the policy for a request; ``retry=False`` means exactly one attempt."""
+
+        if not retry:
+            return cls(0, 0.0, config.max_retry_after)
+        return cls(config.retries, config.retry_backoff, config.max_retry_after)
 
     def should_retry(self, method: str, status: int | None, attempt: int, *, network_error: bool = False) -> bool:
         """Network/timeout errors retry for every method; status codes only for idempotent methods."""
@@ -61,6 +87,175 @@ def parse_retry_after(value: str | None, *, now: datetime | None = None) -> floa
             when = when.replace(tzinfo=UTC)
         seconds = (when - (now or datetime.now(UTC))).total_seconds()
         return max(seconds, 0.0)
-    if not math.isfinite(seconds) or seconds < 0:
+    if math.isnan(seconds) or seconds < 0:
         return None
-    return seconds
+    return seconds  # may be inf: always exceeds any finite cap
+
+
+_FORM_CONTENT_TYPE = "application/x-www-form-urlencoded"
+_SUCCESS_STATUS = frozenset(range(200, 300))
+
+
+def _drop_none(values: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    if values is None:
+        return None
+    return {key: value for key, value in values.items() if value is not None}
+
+
+@dataclass(frozen=True, slots=True)
+class RequestSpec:
+    """Transport-independent description of one API request."""
+
+    method: str
+    path: str
+    params: dict[str, Any] | None = None
+    data: dict[str, Any] | None = None
+    json: Any = None
+    headers: dict[str, str] = field(default_factory=dict)
+    expected_status: frozenset[int] = _SUCCESS_STATUS
+    retry: bool = True
+
+
+def build_request(
+    method: str,
+    path: str,
+    *,
+    params: Mapping[str, Any] | None = None,
+    data: Mapping[str, Any] | None = None,
+    json: Any = None,
+    headers: Mapping[str, str] | None = None,
+    expected_status: set[int] | frozenset[int] | None = None,
+    retry: bool = True,
+) -> RequestSpec:
+    request_headers = dict(headers or {})
+    if data is not None:
+        request_headers.setdefault("Content-Type", _FORM_CONTENT_TYPE)
+    return RequestSpec(
+        method=method.upper(),
+        path=path.lstrip("/"),
+        params=_drop_none(params),
+        data=_drop_none(data),
+        json=json,
+        headers=request_headers,
+        expected_status=frozenset(expected_status) if expected_status else _SUCCESS_STATUS,
+        retry=retry,
+    )
+
+
+def build_default_headers(config: NetLicensingConfig, client_version: str) -> dict[str, str]:
+    return {
+        "Accept": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        "User-Agent": f"NetLicensing/Python {client_version}",
+        **dict(config.headers),
+    }
+
+
+def build_auth(config: NetLicensingConfig) -> tuple[str, str] | None:
+    if config.api_key:
+        return ("apiKey", config.api_key)
+    if config.username and config.password:
+        return (config.username, config.password)
+    return None
+
+
+def build_timeout(config: NetLicensingConfig) -> httpx.Timeout:
+    return httpx.Timeout(config.timeout, connect=config.connect_timeout)
+
+
+def parse_payload(response: httpx.Response) -> Any:
+    if response.status_code == 204 or not response.content:
+        return None
+    content_type = response.headers.get("Content-Type", "").lower()
+    if "json" in content_type:
+        return response.json()
+    if content_type.startswith("text/html") and response.is_success:
+        return response.text
+    try:
+        return response.json()
+    except ValueError:
+        return response.text
+
+
+def check_response(response: httpx.Response, spec: RequestSpec) -> Any:
+    """Return the parsed payload or raise the matching typed error."""
+
+    payload = parse_payload(response)
+    request_id = response.headers.get("X-Request-Id") or response.headers.get("X-Correlation-Id")
+    errors = []
+    if isinstance(payload, Mapping):
+        errors = NetLicensingResponse.from_payload(payload).error_infos()
+    failed = response.status_code not in spec.expected_status
+    if not failed and not errors:
+        return payload
+    if failed:
+        message = response_message(payload, response.text or response.reason_phrase)
+    else:
+        message = "; ".join(info.value or "NetLicensing API error" for info in errors)
+    error_id = errors[0].id if errors else None
+    status = response.status_code
+    extra: dict[str, Any] = {}
+    error_cls: type[NetLicensingHTTPError]
+    if error_id == "NotFoundException":
+        error_cls = NetLicensingNotFoundError
+    elif failed and status in {401, 403}:
+        error_cls = NetLicensingAuthError
+    elif status == 402:
+        error_cls = NetLicensingPaymentRequiredError
+    elif status == 429:
+        error_cls = NetLicensingRateLimitError
+        extra["retry_after"] = parse_retry_after(response.headers.get("Retry-After"))
+    else:
+        error_cls = NetLicensingHTTPError
+    raise error_cls(
+        message,
+        status_code=status,
+        payload=payload,
+        method=response.request.method,
+        url=str(response.request.url),
+        request_id=request_id,
+        error_id=error_id,
+        infos=[{"id": info.id, "value": info.value} for info in errors],
+        **extra,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class RetryDecision:
+    retry: bool = False
+    delay: float = 0.0
+    raise_now: Exception | None = None
+
+
+def next_action(
+    policy: RetryPolicy,
+    spec: RequestSpec,
+    attempt: int,
+    *,
+    response: httpx.Response | None = None,
+    exc: Exception | None = None,
+) -> RetryDecision:
+    """Decide what to do after attempt ``attempt`` (zero-based) produced a response or an error."""
+
+    if exc is not None:
+        if policy.should_retry(spec.method, None, attempt, network_error=True):
+            return RetryDecision(retry=True, delay=policy.delay(attempt))
+        error: Exception
+        if isinstance(exc, httpx.TimeoutException):
+            error = NetLicensingTimeoutError(f"NetLicensing request timed out: {spec.method} /{spec.path}")
+        else:
+            error = NetLicensingNetworkError(f"NetLicensing request failed: {spec.method} /{spec.path}")
+        error.__cause__ = exc
+        return RetryDecision(raise_now=error)
+    if response is None:  # pragma: no cover
+        raise ValueError("next_action needs a response or an exception")
+    if policy.should_retry(spec.method, response.status_code, attempt):
+        retry_after = parse_retry_after(response.headers.get("Retry-After"))
+        if not policy.exceeds_cap(retry_after):
+            return RetryDecision(retry=True, delay=policy.delay(attempt, retry_after))
+        # A Retry-After beyond the cap is the caller's decision: raise instead of sleeping.
+        try:
+            check_response(response, spec)
+        except NetLicensingHTTPError as error:
+            return RetryDecision(raise_now=error)
+    return RetryDecision()

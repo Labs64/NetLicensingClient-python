@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime
 
 import pytest
@@ -64,7 +65,8 @@ def test_exceeds_cap():
         ("-1", None),
         ("soon", None),
         ("nan", None),
-        ("inf", None),
+        ("inf", math.inf),
+        ("1e999", math.inf),
     ],
 )
 def test_parse_retry_after_seconds(value, expected):
@@ -79,3 +81,162 @@ def test_parse_retry_after_http_date():
 
 def test_parse_retry_after_garbage_date():
     assert parse_retry_after("Not, 99 Foo 2026 25:61:61 GMT") is None
+
+
+# --- Task 6a: shared sans-I/O core -------------------------------------------------
+
+import httpx  # noqa: E402
+
+from netlicensing._core import (  # noqa: E402
+    RequestSpec,
+    build_auth,
+    build_default_headers,
+    build_request,
+    build_timeout,
+    check_response,
+    next_action,
+    parse_payload,
+)
+from netlicensing.config import NetLicensingConfig  # noqa: E402
+from netlicensing.exceptions import (  # noqa: E402
+    NetLicensingAuthError,
+    NetLicensingHTTPError,
+    NetLicensingNetworkError,
+    NetLicensingNotFoundError,
+    NetLicensingPaymentRequiredError,
+    NetLicensingRateLimitError,
+    NetLicensingTimeoutError,
+)
+
+
+def test_build_request_normalises():
+    spec = build_request("post", "/product", params={"a": 1, "b": None}, data={"x": "1", "y": None})
+    assert spec.method == "POST"
+    assert spec.path == "product"
+    assert spec.params == {"a": 1}
+    assert spec.data == {"x": "1"}
+    assert spec.headers == {"Content-Type": "application/x-www-form-urlencoded"}
+    assert spec.expected_status == frozenset(range(200, 300))
+    assert spec.retry is True
+
+
+def test_build_request_header_override_and_flags():
+    spec = build_request(
+        "GET", "p", headers={"Content-Type": "x/y"}, data={"a": "1"}, expected_status={404}, retry=False
+    )
+    assert spec.headers["Content-Type"] == "x/y"
+    assert spec.expected_status == frozenset({404})
+    assert spec.retry is False
+    plain = build_request("get", "p")
+    assert plain.headers == {} and plain.params is None and plain.data is None
+
+
+def _resp(status, *, json=None, content=None, headers=None, method="GET"):
+    request = httpx.Request(method, "https://x.test/p")
+    if json is not None:
+        return httpx.Response(status, json=json, headers=headers, request=request)
+    return httpx.Response(status, content=content, headers=headers, request=request)
+
+
+def test_parse_payload_cases():
+    assert parse_payload(_resp(204)) is None
+    assert parse_payload(_resp(200, content=b"")) is None
+    assert parse_payload(_resp(200, content=b'{"a": 1}')) == {"a": 1}
+    assert parse_payload(_resp(200, content=b'{"a": 1}', headers={"Content-Type": "text/plain"})) == {"a": 1}
+    assert parse_payload(_resp(200, content=b'{"a": 1}', headers={"Content-Type": "text/html"})) == '{"a": 1}'
+    assert parse_payload(_resp(500, content=b'{"a": 1}', headers={"Content-Type": "text/html"})) == {"a": 1}
+    assert parse_payload(_resp(500, content=b"oops")) == "oops"
+
+
+SPEC = build_request("GET", "p")
+
+
+def _err(id_, value="boom"):
+    return {"infos": {"info": [{"id": id_, "type": "ERROR", "value": value}]}}
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "headers", "cls"),
+    [
+        (400, _err("NotFoundException"), None, NetLicensingNotFoundError),
+        (400, _err("Other"), None, NetLicensingHTTPError),
+        (401, None, None, NetLicensingAuthError),
+        (403, None, None, NetLicensingAuthError),
+        (402, None, None, NetLicensingPaymentRequiredError),
+        (429, None, {"Retry-After": "7"}, NetLicensingRateLimitError),
+        (404, None, None, NetLicensingHTTPError),
+        (500, None, None, NetLicensingHTTPError),
+        (200, _err("Boom"), None, NetLicensingHTTPError),
+    ],
+)
+def test_check_response_mapping(status, body, headers, cls):
+    response = _resp(status, json=body, headers=headers) if body else _resp(status, content=b"", headers=headers)
+    with pytest.raises(cls) as exc_info:
+        check_response(response, SPEC)
+    assert type(exc_info.value) is cls
+    assert exc_info.value.status_code == status
+
+
+def test_check_response_rate_limit_retry_after_and_success():
+    with pytest.raises(NetLicensingRateLimitError) as exc_info:
+        check_response(_resp(429, content=b"", headers={"Retry-After": "7"}), SPEC)
+    assert exc_info.value.retry_after == 7
+    assert check_response(_resp(200, json={"ok": 1}), SPEC) == {"ok": 1}
+
+
+CORE_POLICY = RetryPolicy(2, 0.5, 10.0)
+
+
+def test_next_action_timeout_and_network():
+    exc = httpx.ReadTimeout("t")
+    mid = next_action(CORE_POLICY, SPEC, 0, exc=exc)
+    assert mid.retry and mid.delay == 0.5 and mid.raise_now is None
+    last = next_action(CORE_POLICY, SPEC, 2, exc=exc)
+    assert not last.retry and isinstance(last.raise_now, NetLicensingTimeoutError)
+    assert last.raise_now.__cause__ is exc
+    net = next_action(CORE_POLICY, SPEC, 2, exc=httpx.ConnectError("c"))
+    assert isinstance(net.raise_now, NetLicensingNetworkError)
+    assert not isinstance(net.raise_now, NetLicensingTimeoutError)
+
+
+def test_next_action_status():
+    d = next_action(CORE_POLICY, SPEC, 1, response=_resp(503))
+    assert d.retry and d.delay == 1.0
+    post = build_request("POST", "p")
+    assert next_action(CORE_POLICY, post, 0, response=_resp(503, method="POST")) == next_action(
+        CORE_POLICY, post, 0, response=_resp(200)
+    )
+    ok = next_action(CORE_POLICY, SPEC, 0, response=_resp(200))
+    assert not ok.retry and ok.raise_now is None
+
+
+def test_next_action_retry_after_cap():
+    inside = next_action(CORE_POLICY, SPEC, 0, response=_resp(429, content=b"", headers={"Retry-After": "3"}))
+    assert inside.retry and inside.delay == 3.0
+    over = next_action(CORE_POLICY, SPEC, 0, response=_resp(429, content=b"", headers={"Retry-After": "99"}))
+    assert not over.retry and isinstance(over.raise_now, NetLicensingRateLimitError)
+    huge = next_action(CORE_POLICY, SPEC, 0, response=_resp(429, content=b"", headers={"Retry-After": "1e999"}))
+    assert isinstance(huge.raise_now, NetLicensingRateLimitError)
+
+
+def test_next_action_retry_false_policy():
+    policy = RetryPolicy.from_config(NetLicensingConfig(retries=5), retry=False)
+    assert policy.retries == 0
+    assert not next_action(policy, SPEC, 0, exc=httpx.ReadTimeout("t")).retry
+    assert RetryPolicy.from_config(NetLicensingConfig(retries=5)).retries == 5
+
+
+def test_config_rejects_nan_max_retry_after():
+    with pytest.raises(ValueError):
+        NetLicensingConfig(max_retry_after=float("nan"))
+
+
+def test_client_helpers():
+    cfg = NetLicensingConfig(api_key="k", headers={"X-A": "1"})
+    assert build_auth(cfg) == ("apiKey", "k")
+    assert build_auth(NetLicensingConfig(username="u", password="p")) == ("u", "p")
+    assert build_auth(NetLicensingConfig()) is None
+    headers = build_default_headers(cfg, "9")
+    assert headers["User-Agent"] == "NetLicensing/Python 9" and headers["X-A"] == "1"
+    assert build_timeout(cfg).connect == cfg.connect_timeout
+    assert isinstance(SPEC, RequestSpec)

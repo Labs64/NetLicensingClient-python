@@ -8,19 +8,18 @@ from typing import Any
 
 import httpx
 
-from netlicensing._core import RetryPolicy, parse_retry_after
-from netlicensing.config import NetLicensingConfig
-from netlicensing.exceptions import (
-    NetLicensingAuthError,
-    NetLicensingHTTPError,
-    NetLicensingNetworkError,
-    NetLicensingNotFoundError,
-    NetLicensingPaymentRequiredError,
-    NetLicensingRateLimitError,
-    NetLicensingTimeoutError,
+from netlicensing._core import (
+    RetryPolicy,
+    build_auth,
+    build_default_headers,
+    build_request,
+    build_timeout,
+    check_response,
+    next_action,
 )
+from netlicensing.config import NetLicensingConfig
+from netlicensing.exceptions import NetLicensingNetworkError
 from netlicensing.models import Licensee, ValidationResult
-from netlicensing.models.response import NetLicensingResponse, response_message
 
 try:
     from importlib.metadata import version as _pkg_version
@@ -73,23 +72,12 @@ class NetLicensingClient:
         self._install_services()
 
     def _build_http_client(self, *, transport: httpx.BaseTransport | None = None) -> httpx.Client:
-        request_headers = {
-            "Accept": "application/json",
-            "X-Requested-With": "XMLHttpRequest",
-            "User-Agent": f"NetLicensing/Python {_CLIENT_VERSION}",
-            **dict(self.config.headers),
-        }
-        auth: httpx.Auth | None = None
-        if self.config.api_key:
-            auth = httpx.BasicAuth("apiKey", self.config.api_key)
-        elif self.config.username and self.config.password:
-            auth = httpx.BasicAuth(self.config.username, self.config.password)
-        timeout = httpx.Timeout(self.config.timeout, connect=self.config.connect_timeout)
+        creds = build_auth(self.config)
         return httpx.Client(
             base_url=f"{self.config.base_url}/",
-            headers=request_headers,
-            auth=auth,
-            timeout=timeout,
+            headers=build_default_headers(self.config, _CLIENT_VERSION),
+            auth=httpx.BasicAuth(*creds) if creds else None,
+            timeout=build_timeout(self.config),
             verify=self.config.verify,
             transport=transport,
         )
@@ -154,102 +142,42 @@ class NetLicensingClient:
         ``retry=False`` makes exactly one attempt (for side-effecting calls).
         """
 
-        expected_status = expected_status or set(range(200, 300))
-        method = method.upper()
-        url_path = path.lstrip("/")
-        request_headers = dict(headers or {})
-        if data is not None:
-            request_headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
-        policy = self._retry_policy if retry else RetryPolicy(0, 0.0, self.config.max_retry_after)
+        spec = build_request(
+            method,
+            path,
+            params=params,
+            data=data,
+            json=json,
+            headers=headers,
+            expected_status=expected_status,
+            retry=retry,
+        )
+        policy = RetryPolicy.from_config(self.config, retry=spec.retry)
 
         for attempt in range(max(policy.retries, 0) + 1):
             try:
                 response = self._http.request(
-                    method,
-                    url_path,
-                    params=_drop_none(params),
-                    data=_drop_none(data),
-                    json=json,
-                    headers=request_headers,
+                    spec.method,
+                    spec.path,
+                    params=spec.params,
+                    data=spec.data,
+                    json=spec.json,
+                    headers=spec.headers,
                 )
-            except httpx.TimeoutException as exc:
-                if policy.should_retry(method, None, attempt, network_error=True):
-                    self._sleep(policy.delay(attempt))
-                    continue
-                raise NetLicensingTimeoutError(f"NetLicensing request timed out: {method} /{url_path}") from exc
             except httpx.RequestError as exc:
-                if policy.should_retry(method, None, attempt, network_error=True):
-                    self._sleep(policy.delay(attempt))
-                    continue
-                raise NetLicensingNetworkError(f"NetLicensing request failed: {method} /{url_path}") from exc
+                decision = next_action(policy, spec, attempt, exc=exc)
+            else:
+                decision = next_action(policy, spec, attempt, response=response)
+            if decision.retry:
+                self._sleep(decision.delay)
+                continue
+            if decision.raise_now is not None:
+                raise decision.raise_now
+            return check_response(response, spec)
 
-            if policy.should_retry(method, response.status_code, attempt):
-                retry_after = parse_retry_after(response.headers.get("Retry-After"))
-                # A Retry-After beyond the cap is the caller's decision: raise instead of sleeping.
-                if not policy.exceeds_cap(retry_after):
-                    self._sleep(policy.delay(attempt, retry_after))
-                    continue
-            return self._handle_response(response, expected_status=expected_status)
-
-        raise NetLicensingNetworkError(f"NetLicensing request failed: {method} /{url_path}")  # pragma: no cover
-
-    def _handle_response(self, response: httpx.Response, *, expected_status: set[int]) -> Any:
-        payload = self._parse_payload(response)
-        request_id = response.headers.get("X-Request-Id") or response.headers.get("X-Correlation-Id")
-        errors = []
-        if isinstance(payload, Mapping):
-            errors = NetLicensingResponse.from_payload(payload).error_infos()
-        failed = response.status_code not in expected_status
-        if not failed and not errors:
-            return payload
-        if failed:
-            message = response_message(payload, response.text or response.reason_phrase)
-        else:
-            message = "; ".join(info.value or "NetLicensing API error" for info in errors)
-        error_id = errors[0].id if errors else None
-        status = response.status_code
-        extra: dict[str, Any] = {}
-        error_cls: type[NetLicensingHTTPError]
-        if error_id == "NotFoundException":
-            error_cls = NetLicensingNotFoundError
-        elif failed and status in {401, 403}:
-            error_cls = NetLicensingAuthError
-        elif status == 402:
-            error_cls = NetLicensingPaymentRequiredError
-        elif status == 429:
-            error_cls = NetLicensingRateLimitError
-            extra["retry_after"] = parse_retry_after(response.headers.get("Retry-After"))
-        else:
-            error_cls = NetLicensingHTTPError
-        raise error_cls(
-            message,
-            status_code=status,
-            payload=payload,
-            method=response.request.method,
-            url=str(response.request.url),
-            request_id=request_id,
-            error_id=error_id,
-            infos=[{"id": info.id, "value": info.value} for info in errors],
-            **extra,
+        raise NetLicensingNetworkError(  # pragma: no cover
+            f"NetLicensing request failed: {spec.method} /{spec.path}"
         )
-
-    def _parse_payload(self, response: httpx.Response) -> Any:
-        if response.status_code == 204 or not response.content:
-            return None
-        content_type = response.headers.get("Content-Type", "").lower()
-        if "json" in content_type:
-            return response.json()
-        if content_type.startswith("text/html") and response.is_success:
-            return response.text
-        try:
-            return response.json()
-        except ValueError:
-            return response.text
-
-    @property
-    def _retry_policy(self) -> RetryPolicy:
-        cfg = self.config
-        return RetryPolicy(cfg.retries, cfg.retry_backoff, cfg.max_retry_after)
 
     @staticmethod
     def _sleep(seconds: float) -> None:
@@ -270,12 +198,6 @@ class NetLicensingClient:
 
     def delete_licensee(self, licensee_number: str) -> bool:
         return self.licensees.delete(licensee_number)
-
-
-def _drop_none(values: Mapping[str, Any] | None) -> dict[str, Any] | None:
-    if values is None:
-        return None
-    return {key: value for key, value in values.items() if value is not None}
 
 
 NetLicensing = NetLicensingClient
