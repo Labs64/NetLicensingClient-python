@@ -62,9 +62,10 @@ xmldsig = [
 [project.urls]
 Homepage = "https://netlicensing.io"
 Documentation = "https://netlicensing.io/wiki/restful-api"
-Source = "https://github.com/Labs64/NetLicensingClient-python"
-Tracker = "https://github.com/Labs64/NetLicensingClient-python/issues"
+Repository = "https://github.com/Labs64/NetLicensingClient-python"
+Issues = "https://github.com/Labs64/NetLicensingClient-python/issues"
 Changelog = "https://github.com/Labs64/NetLicensingClient-python/releases"
+Security = "https://github.com/Labs64/NetLicensingClient-python/blob/master/SECURITY.md"
 
 [tool.setuptools]
 package-dir = { "" = "src" }

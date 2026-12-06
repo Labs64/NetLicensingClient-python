@@ -104,9 +104,31 @@ added outside the signed data (signature wrapping) or inside comments cannot rea
   vendor public key in production.
 * Freshness: the signature never expires, so a signed response or offline file can be replayed. The
   response's `ttl` attribute (validity timestamp, `xsd:dateTime`; `Netlicensing.ttl` in the spec) is part of
-  the signed content and comes back as `ValidationResult.ttl`, a timezone-aware `datetime`. Reject stale
-  results yourself, for example `result.ttl is None or result.ttl < datetime.now(UTC)`. The Java demo file
-  `Isb-DEMO.xml` expired on 2020-12-28, which is why the examples below do not check it.
+  the signed content and comes back as `ValidationResult.ttl`, typed `int | datetime | str | None`: an aware
+  `datetime` for a timestamp, an `int` for a numeric string, the raw `str` for anything else, `None` when
+  absent. Reject stale results yourself and check the type first, so the comparison cannot raise
+  (`<!-- check -->` below runs it):
+
+  <!-- check -->
+  ```python
+  from datetime import UTC, datetime
+
+  from netlicensing import ValidationResult
+
+
+  def is_fresh(result: ValidationResult, now: datetime | None = None) -> bool:
+      """Only a timestamp in the future counts as fresh; int, str and None are not a verifiable deadline."""
+      ttl = result.ttl
+      return isinstance(ttl, datetime) and ttl > (now or datetime.now(UTC))
+
+
+  assert not is_fresh(ValidationResult(ttl=None))
+  assert not is_fresh(ValidationResult(ttl=1440))
+  assert not is_fresh(ValidationResult(ttl="soon"))
+  assert is_fresh(ValidationResult(ttl=datetime(2999, 1, 1, tzinfo=UTC)))
+  ```
+
+  The Java demo file `Isb-DEMO.xml` expired on 2020-12-28, which is why the examples below do not check it.
 * `contains_signature(xml)` only reports whether a `ds:Signature` element exists. It verifies nothing.
 
 ## Keys

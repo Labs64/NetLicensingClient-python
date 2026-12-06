@@ -442,8 +442,8 @@ class ProductModuleValidation(NetLicensingModel):
 
 class ValidationResult(NetLicensingModel):
     validations: list[ProductModuleValidation] = Field(default_factory=list)
-    #: Validity of the result: an aware ``datetime`` when the API sends a timestamp (XML, current JSON),
-    #: an ``int`` for a numeric value.
+    #: Validity of the result: an aware ``datetime`` for a timestamp (XML, current JSON), an ``int`` for a
+    #: numeric value, the raw ``str`` otherwise, ``None`` when absent. Check the type before comparing.
     ttl: LenientTTL = None
 
     def is_valid(self) -> bool:
