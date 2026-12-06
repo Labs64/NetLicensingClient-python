@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import pytest
 import yaml
 
 SPEC_PATH = Path(__file__).parent / "fixtures" / "netlicensing.yaml"
@@ -45,6 +44,11 @@ IMPLEMENTED.update(
         ("GET", "/utility/licensingModels"): "utility.list_licensing_models",
         ("GET", "/utility/licenseTypes"): "utility.list_license_types",
         ("GET", "/utility/countries"): "utility.list_countries",
+        ("GET", "/utility/currencies"): "utility.list_currencies",
+        ("POST", "/product/{productNumber}/discount/{promoCode}/resolve"): "products.resolve_discount",
+        ("GET", "/transaction/{transactionNumber}/sendorderconfirmation"): "transactions.send_order_confirmation",
+        ("GET", "/licensingmodel/PricingTable/render"): "licensing_models.render_pricing_table",
+        ("GET", "/reporting/{reportName}"): "reporting.get",
     }
 )
 
@@ -64,7 +68,6 @@ def spec_operations() -> set[tuple[str, str]]:
     }
 
 
-@pytest.mark.xfail(strict=True, reason="Task 4 adds the missing endpoints")
 def test_every_spec_operation_is_implemented() -> None:
     missing = sorted(spec_operations() - set(IMPLEMENTED) - set(INTENTIONALLY_SKIPPED))
     assert not missing, f"spec operations without a client method: {missing}"

@@ -33,7 +33,7 @@ section below it is hand-written and preserved.
 | deleteLicenseTemplate | DELETE | `/licensetemplate/{licenseTemplateNumber}` | 204 | `license_templates.delete` |
 | getLicenseTemplate | GET | `/licensetemplate/{licenseTemplateNumber}` | 200 | `license_templates.get` |
 | updateLicenseTemplate | POST | `/licensetemplate/{licenseTemplateNumber}` | 200 | `license_templates.update` |
-| renderPricingTable | GET | `/licensingmodel/PricingTable/render` | 200 | **MISSING** |
+| renderPricingTable | GET | `/licensingmodel/PricingTable/render` | 200 | `licensing_models.render_pricing_table` |
 | listNotifications | GET | `/notification` | 200 | `notifications.list` |
 | createNotification | POST | `/notification` | 200 | `notifications.create` |
 | deleteNotification | DELETE | `/notification/{notificationNumber}` | 204 | `notifications.delete` |
@@ -47,13 +47,13 @@ section below it is hand-written and preserved.
 | deleteProduct | DELETE | `/product/{productNumber}` | 204 | `products.delete` |
 | getProduct | GET | `/product/{productNumber}` | 200 | `products.get` |
 | updateProduct | POST | `/product/{productNumber}` | 200 | `products.update` |
-| resolveProductDiscount | POST | `/product/{productNumber}/discount/{promoCode}/resolve` | 200 | **MISSING** |
+| resolveProductDiscount | POST | `/product/{productNumber}/discount/{promoCode}/resolve` | 200 | `products.resolve_discount` |
 | listProductModules | GET | `/productmodule` | 200 | `product_modules.list` |
 | createProductModule | POST | `/productmodule` | 200 | `product_modules.create` |
 | deleteProductModule | DELETE | `/productmodule/{productModuleNumber}` | 204 | `product_modules.delete` |
 | getProductModule | GET | `/productmodule/{productModuleNumber}` | 200 | `product_modules.get` |
 | updateProductModule | POST | `/productmodule/{productModuleNumber}` | 200 | `product_modules.update` |
-| getReport | GET | `/reporting/{reportName}` | 200 | **MISSING** |
+| getReport | GET | `/reporting/{reportName}` | 200 | `reporting.get` |
 | listTokens | GET | `/token` | 200 | `tokens.list` |
 | createToken | POST | `/token` | 200 | `tokens.create` |
 | deleteToken | DELETE | `/token/{tokenNumber}` | 204 | `tokens.delete` |
@@ -62,13 +62,13 @@ section below it is hand-written and preserved.
 | createTransaction | POST | `/transaction` | 200 | `transactions.create` |
 | getTransaction | GET | `/transaction/{transactionNumber}` | 200 | `transactions.get` |
 | updateTransaction | POST | `/transaction/{transactionNumber}` | 200 | `transactions.update` |
-| sendOrderConfirmation | GET | `/transaction/{transactionNumber}/sendorderconfirmation` | 204 | **MISSING** |
+| sendOrderConfirmation | GET | `/transaction/{transactionNumber}/sendorderconfirmation` | 204 | `transactions.send_order_confirmation` |
 | listCountries | GET | `/utility/countries` | 200 | `utility.list_countries` |
-| listCurrencies | GET | `/utility/currencies` | 200 | **MISSING** |
+| listCurrencies | GET | `/utility/currencies` | 200 | `utility.list_currencies` |
 | listLicenseTypes | GET | `/utility/licenseTypes` | 200 | `utility.list_license_types` |
 | listLicensingModels | GET | `/utility/licensingModels` | 200 | `utility.list_licensing_models` |
 
-Operations in spec: 58. Missing: 5.
+Operations in spec: 58. Missing: 0.
 
 ## Properties per entity
 
@@ -88,9 +88,9 @@ Operations in spec: 58. Missing: 5.
 
 - response properties (`ProductModuleItem`): number, active, name, productNumber, licensingModel, inUse
 - form properties (`ProductModuleForm`): active, licensingModel, maxCheckoutValidity, name, nodeSecretMode, number, productNumber, redThreshold, yellowThreshold
-- model fields (aliases): active, inUse, licensingModel, name, number, productNumber
+- model fields (aliases): active, inUse, licensingModel, maxCheckoutValidity, name, nodeSecretMode, number, productNumber, redThreshold, yellowThreshold
 - response properties not on model (land in `model_extra`): none
-- form properties not on model (only via kwargs/extra): maxCheckoutValidity, nodeSecretMode, redThreshold, yellowThreshold
+- form properties not on model (only via kwargs/extra): none
 - model fields in neither response nor form: none
 - fields dropped by `to_form()`: inUse
 - dropped but accepted by the form schema: none
@@ -100,9 +100,9 @@ Operations in spec: 58. Missing: 5.
 
 - response properties (`LicenseTemplateItem`): number, active, name, licenseType, price, currency, automatic, hidden, hideLicenses, productModuleNumber, productModuleName, inUse
 - form properties (`LicenseTemplateForm`): active, automatic, currency, discountAmount, discountCurrency, discountType, endDate, gracePeriod, hidden, hideLicenses, licenseType, maxSessions, minCartTotal, name, number, price, productModuleNumber, promoCode, quantity, startDate, timeVolume, timeVolumePeriod
-- model fields (aliases): active, automatic, currency, hidden, hideLicenses, inUse, licenseType, name, number, price, productModuleNumber
+- model fields (aliases): active, automatic, currency, discountAmount, discountCurrency, discountType, endDate, gracePeriod, hidden, hideLicenses, inUse, licenseType, maxSessions, minCartTotal, name, number, price, productModuleNumber, promoCode, quantity, startDate, timeVolume, timeVolumePeriod
 - response properties not on model (land in `model_extra`): productModuleName
-- form properties not on model (only via kwargs/extra): discountAmount, discountCurrency, discountType, endDate, gracePeriod, maxSessions, minCartTotal, promoCode, quantity, startDate, timeVolume, timeVolumePeriod
+- form properties not on model (only via kwargs/extra): none
 - model fields in neither response nor form: none
 - fields dropped by `to_form()`: inUse
 - dropped but accepted by the form schema: none
@@ -124,11 +124,11 @@ Operations in spec: 58. Missing: 5.
 
 - response properties (`LicenseItem`): number, active, name, price, currency, hidden, licenseeNumber, licenseTemplateNumber, productModuleNumber
 - form properties (`LicenseForm`): active, gracePeriod, hidden, licenseTemplateNumber, licenseeNumber, maxSessions, name, number, parentFeature, quantity, startDate, timeVolume, timeVolumePeriod, transactionNumber, usedQuantity
-- model fields (aliases): active, currency, hidden, inUse, licenseTemplateNumber, licenseeNumber, name, number, price, productModuleNumber, startDate
+- model fields (aliases): active, currency, gracePeriod, hidden, inUse, licenseTemplateNumber, licenseeNumber, maxSessions, name, number, parentFeature, price, productModuleNumber, quantity, startDate, timeVolume, timeVolumePeriod, transactionNumber, usedQuantity
 - response properties not on model (land in `model_extra`): none
-- form properties not on model (only via kwargs/extra): gracePeriod, maxSessions, parentFeature, quantity, timeVolume, timeVolumePeriod, transactionNumber, usedQuantity
+- form properties not on model (only via kwargs/extra): none
 - model fields in neither response nor form: inUse
-- fields dropped by `to_form()`: inUse
+- fields dropped by `to_form()`: currency, inUse, price, productModuleNumber
 - dropped but accepted by the form schema: none
 - fields sent under a different key: none
 
@@ -140,7 +140,7 @@ Operations in spec: 58. Missing: 5.
 - response properties not on model (land in `model_extra`): none
 - form properties not on model (only via kwargs/extra): none
 - model fields in neither response nor form: dateClosed, dateCreated, licenseTransactionJoin, paymentMethod
-- fields dropped by `to_form()`: inUse, licenseTransactionJoin
+- fields dropped by `to_form()`: dateClosed, dateCreated, inUse, licenseTransactionJoin, paymentMethod
 - dropped but accepted by the form schema: none
 - fields sent under a different key: none
 
@@ -148,9 +148,9 @@ Operations in spec: 58. Missing: 5.
 
 - response properties (`TokenItem`): number, active, expirationTime, tokenType, shopURL, vendorNumber, oAuth, privateKey
 - form properties (`TokenForm`): action, active, apiKeyRole, bundleNumber, bundlePrice, cancelURL, cancelURLTitle, expirationTime, licenseeNumber, number, predefinedShoppingItem, privateKey, productNumber, successURL, successURLTitle, tokenType
-- model fields (aliases): action, active, apiKeyRole, bundleNumber, bundlePrice, cancelURL, cancelURLTitle, expirationTime, licenseTemplateNumber, licenseeNumber, number, predefinedShoppingItem, productNumber, shopURL, successURL, successURLTitle, tokenType, vendorNumber
-- response properties not on model (land in `model_extra`): oAuth, privateKey
-- form properties not on model (only via kwargs/extra): privateKey
+- model fields (aliases): action, active, apiKeyRole, bundleNumber, bundlePrice, cancelURL, cancelURLTitle, expirationTime, licenseTemplateNumber, licenseeNumber, number, predefinedShoppingItem, privateKey, productNumber, shopURL, successURL, successURLTitle, tokenType, vendorNumber
+- response properties not on model (land in `model_extra`): oAuth
+- form properties not on model (only via kwargs/extra): none
 - model fields in neither response nor form: licenseTemplateNumber
 - fields dropped by `to_form()`: shopURL, vendorNumber
 - dropped but accepted by the form schema: none
@@ -176,7 +176,7 @@ Operations in spec: 58. Missing: 5.
 - response properties not on model (land in `model_extra`): none
 - form properties not on model (only via kwargs/extra): none
 - model fields in neither response nor form: none
-- fields dropped by `to_form()`: staleLicenseTemplateNumbers
+- fields dropped by `to_form()`: productNumber, staleLicenseTemplateNumbers
 - dropped but accepted by the form schema: none
 - fields sent under a different key: none
 
@@ -212,7 +212,7 @@ Operations in spec: 58. Missing: 5.
 | NotificationForm.protocol | WEBHOOK | `NotificationProtocol` | none | EMAIL |
 | TokenForm.action | licenseeLogin | (none, plain `str`) | n/a | n/a |
 | ValidationForm.action | checkOut, checkIn | (none, plain `str`) | n/a | n/a |
-| NotificationForm.events (description) | LICENSEE_CREATED, LICENSE_CREATED, WARNING_LEVEL_CHANGED, PAYMENT_TRANSACTION_PROCESSED | `NotificationEvent` | PAYMENT_TRANSACTION_PROCESSED, WARNING_LEVEL_CHANGED | LICENSEE_UPDATED, LICENSE_UPDATED, TRANSACTION_STATUS_CHANGED |
+| NotificationForm.events (description) | LICENSEE_CREATED, LICENSE_CREATED, WARNING_LEVEL_CHANGED, PAYMENT_TRANSACTION_PROCESSED | `NotificationEvent` | none | LICENSEE_UPDATED, LICENSE_UPDATED, TRANSACTION_STATUS_CHANGED |
 
 <!-- audit-findings: hand-written below, preserved by --write -->
 ## Audit findings
@@ -221,11 +221,11 @@ Spec = `tests/fixtures/netlicensing.yaml` (line numbers refer to it). Source tag
 
 ### MISSING-OP (Task 4)
 
-- [ ] MISSING-OP-1 Product / resolveProductDiscount: spec `POST /product/{productNumber}/discount/{promoCode}/resolve`, optional form `cartTotal`, returns one LicenseTemplate item (yaml:192-222) [spec]. Client has no method. Fix: `products.resolve_discount(product_number, promo_code, *, cart_total=None) -> LicenseTemplate`. Java/JS: not present [java][js].
-- [ ] MISSING-OP-2 Transaction / sendOrderConfirmation: spec `GET /transaction/{transactionNumber}/sendorderconfirmation`, 204, GET with side effect (yaml:682-697) [spec]. Client: none. Fix: `transactions.send_order_confirmation(number) -> None`; the 204 has no body, so it must not go through the idempotent GET retry path blindly (it is a side-effecting GET; decide retry policy in Task 4). Java/JS: not present.
-- [ ] MISSING-OP-3 Utility / listCurrencies: spec `GET /utility/currencies`, `Currency` items with property `name` (yaml:1057-1070) [spec]. Client has countries/licenseTypes/licensingModels only. Fix: `utility.list_currencies() -> list[str]` reusing `_reference_values(payload, "Currency")`.
-- [ ] MISSING-OP-4 LicensingModel / renderPricingTable: spec `GET /licensingmodel/PricingTable/render?productModuleNumber=` returns `text/html`, caller must send `Accept: text/html` (yaml:1072-1095) [spec]. Client: none, and `_request` always JSON-parses (`_parse_payload` falls back to text only if JSON fails) while the client-level `Accept: application/json` default must be overridden per request. Fix: new method returning `str`, per-request `headers={"Accept": "text/html"}`, no envelope handling.
-- [ ] MISSING-OP-5 Reporting / getReport: spec `GET /reporting/{reportName}` (enum requests-day, licenses-revenue-day, revenue-license-type), `filter` carries `start`, `end`, `unit`, returns one `Chart` item with a JSON `data` property and optional nested `Properties` list (yaml:1098-1125) [spec]. Client: none. Fix: `reporting.get(report_name, filter=None)`; needs a `Chart` model (`data` parsed from JSON; `_cast_value` already decodes `[...]`/`{...}` strings).
+- [x] MISSING-OP-1 Product / resolveProductDiscount: spec `POST /product/{productNumber}/discount/{promoCode}/resolve`, optional form `cartTotal`, returns one LicenseTemplate item (yaml:192-222) [spec]. Client has no method. Fix: `products.resolve_discount(product_number, promo_code, *, cart_total=None) -> LicenseTemplate`. Java/JS: not present [java][js].
+- [x] MISSING-OP-2 Transaction / sendOrderConfirmation: spec `GET /transaction/{transactionNumber}/sendorderconfirmation`, 204, GET with side effect (yaml:682-697) [spec]. Client: none. Fix: `transactions.send_order_confirmation(number) -> None`; the 204 has no body, so it must not go through the idempotent GET retry path blindly (it is a side-effecting GET; decide retry policy in Task 4). Java/JS: not present.
+- [x] MISSING-OP-3 Utility / listCurrencies: spec `GET /utility/currencies`, `Currency` items with property `name` (yaml:1057-1070) [spec]. Client has countries/licenseTypes/licensingModels only. Fix: `utility.list_currencies() -> list[str]` reusing `_reference_values(payload, "Currency")`.
+- [x] MISSING-OP-4 LicensingModel / renderPricingTable: spec `GET /licensingmodel/PricingTable/render?productModuleNumber=` returns `text/html`, caller must send `Accept: text/html` (yaml:1072-1095) [spec]. Client: none, and `_request` always JSON-parses (`_parse_payload` falls back to text only if JSON fails) while the client-level `Accept: application/json` default must be overridden per request. Fix: new method returning `str`, per-request `headers={"Accept": "text/html"}`, no envelope handling.
+- [x] MISSING-OP-5 Reporting / getReport: spec `GET /reporting/{reportName}` (enum requests-day, licenses-revenue-day, revenue-license-type), `filter` carries `start`, `end`, `unit`, returns one `Chart` item with a JSON `data` property and optional nested `Properties` list (yaml:1098-1125) [spec]. Client: none. Fix: `reporting.get(report_name, filter=None)`; needs a `Chart` model (`data` parsed from JSON; `_cast_value` already decodes `[...]`/`{...}` strings).
 - [x] MISSING-OP-6 Licensee / validateLicenseeGet: spec `GET /licensee/{n}/validate` is `deprecated: true` and always returns a `methodIsDeprecated` WARNING (yaml:463-485) [spec]. Decision: intentionally not implemented; recorded in `INTENTIONALLY_SKIPPED`.
 
 ### MODEL / to_form (Task 3)
