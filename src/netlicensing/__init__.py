@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from netlicensing._version import __version__
 from netlicensing.async_client import AsyncNetLicensingClient
 from netlicensing.client import NetLicensing, NetLicensingClient
 from netlicensing.config import NetLicensingConfig
@@ -97,10 +98,9 @@ __all__ = [
     "ValidationParameters",
     "ValidationResult",
     "VatMode",
+    "__version__",
     "contains_signature",
     "verify_and_parse",
     "verify_signature",
     "verify_validation_file",
 ]
-
-__version__ = "0.1.0"

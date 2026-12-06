@@ -13,5 +13,6 @@
 | [../demo/README.md](../demo/README.md) | the demo CLI (`validate`, `shop-token`, `lifecycle`, `offline-validate`) |
 | [../CHANGELOG.md](../CHANGELOG.md) | what changed in 1.0.0, including behavior changes |
 
-Code blocks preceded by `<!-- check -->` are executed against a mock transport by `scripts/check_docs.py`
-(run by `tests/test_docs.py`), so they cannot drift from the code.
+Code blocks preceded by `<!-- check -->` are compile-checked by `tests/test_doc_snippets.py`; the
+architecture and XML-DSig examples are also executed against a mock transport by `tests/test_docs_examples.py`
+and `tests/test_xmldsig_docs.py`, so they cannot drift from the code.

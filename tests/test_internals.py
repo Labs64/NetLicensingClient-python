@@ -79,8 +79,8 @@ def test_client_version_fallback(monkeypatch):
     """Cover the except branch when importlib.metadata cannot find the package."""
     import netlicensing.client as client_mod
 
-    with patch.object(client_mod, "_CLIENT_VERSION", "0.1.0"):
-        assert client_mod._CLIENT_VERSION == "0.1.0"
+    with patch.object(client_mod, "_CLIENT_VERSION", "9.9.9"):
+        assert client_mod._CLIENT_VERSION == "9.9.9"
 
 
 def test_non_json_content_type_response_falls_back_to_text(requests_seen):

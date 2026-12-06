@@ -1,13 +1,13 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "netlicensing-client"
-version = "0.1.0"
+version = "1.0.0"
 description = "Python client library for the Labs64 NetLicensing RESTful API"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = "Apache-2.0"
 authors = [{ name = "Labs64 NetLicensing", email = "info@netlicensing.io" }]
 keywords = [
@@ -19,12 +19,11 @@ keywords = [
   "client-library",
 ]
 classifiers = [
-  "Development Status :: 4 - Beta",
+  "Development Status :: 5 - Production/Stable",
   "Intended Audience :: Developers",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
-  "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
@@ -46,7 +45,7 @@ dev = [
   "pytest-asyncio>=2.0.0a1; python_version >= '3.16'",
   "pytest-cov>=5",
   "pyyaml>=6",
-  "ruff>=0.6",
+  "ruff>=0.12",
   "types-pyyaml>=6",
   "twine>=5",
   "lxml-stubs>=0.5",
@@ -89,17 +88,20 @@ markers = [
 
 [tool.ruff]
 line-length = 120
-target-version = "py311"
+target-version = "py312"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC"]
+# Keep the classic Generic/TypeVar form: PEP 695 generics are not needed and would churn every
+# service signature for no behavioural gain.
+ignore = ["UP046", "UP047"]
 
 [tool.coverage.report]
 fail_under = 95
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 packages = ["netlicensing"]
 strict = true
 warn_unused_ignores = true

@@ -17,8 +17,8 @@ canonicalized byte string with the output of the JDK's own XML-DSig implementati
 | `signxml` 5.4.0 (lxml 6.2.1, cryptography 51.0.1), SHA-1 enabled through an explicit `SignatureConfiguration` | **Rejected.** It cannot verify `xml-signed-nlic-01.xml`, the real NetLicensing case: that document has no `KeyInfo`, and `signxml` only verifies against an X.509 certificate or an embedded `KeyValue`, never against a bare public key (`InvalidInput: Expected to find either KeyValue or X509Data`). It also rejects both inline fixtures (expired certificates; no trust anchors), computes a wrong digest for `xml-signed-inline-01.xml` with a pinned certificate (`URI=""` must include the processing instruction before the root element) and does not implement the XPath Filter 2.0 transform of `xml-signed-inline-02.xml`. |
 | `cryptography` + `lxml`, verification written here | **Chosen.** All five Java expectations hold, and the canonical bytes of every `SignedInfo` and every reference are identical to the JDK's. |
 
-Versions tested: lxml 6.2.1 / libxml2 2.14.6 with cryptography 51.0.1 (Python 3.11 to 3.15), and the
-declared minimums lxml 5.1.0 / libxml2 2.12.3 with cryptography 42.0.0 (Python 3.11).
+Versions tested: lxml 6.2.1 / libxml2 2.14.6 with cryptography 51.0.1 (Python 3.12 to 3.15), and the
+declared minimums lxml 5.1.0 / libxml2 2.12.3 with cryptography 42.0.0 (Python 3.12).
 
 One trap found in the spike: lxml canonicalizes a *sub-element* wrongly when a default namespace is in
 scope. `etree.tostring(element, method="c14n")` emits `xmlns=""` on grandchildren
@@ -49,10 +49,9 @@ The extra installs `lxml>=5.1` and `cryptography>=42`. The base install stays on
 Without the extra, the verifying functions raise `ImportError` with this command in the message; the
 XML envelope parser itself uses only the standard library.
 
-Python 3.16 (alpha): `cryptography` needs `cffi`, which does not build there yet, so the extra cannot be
-installed. The `dev` extra pulls `[xmldsig]` only below 3.16; on 3.16 the XML-DSig tests skip with that
-reason and `scripts/test-all.sh` measures coverage without `xmldsig.py`
-(`scripts/coverage-without-xmldsig.toml`).
+Python 3.16 is an experimental CI target: the `dev` extra pulls `[xmldsig]` only below 3.16, so on 3.16
+the XML-DSig tests skip with that reason and `scripts/test-all.sh` measures coverage without `xmldsig.py`
+(`scripts/coverage-without-xmldsig.toml`). Production use of `[xmldsig]` is tested on Python 3.12 to 3.15.
 
 ## What is verified
 

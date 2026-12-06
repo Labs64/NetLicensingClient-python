@@ -57,8 +57,9 @@ class ProductCalls(ResourceCalls[Product]):
 Each flavor exposes it with one line:
 
 ```python
-class ProductService(ProductCalls, ResourceService[Product]):            # services/product.py
+class ProductService(ProductCalls, ResourceService[Product]):  # services/product.py
     resolve_discount = sync_method(ProductCalls._prepare_resolve_discount)
+
 
 class AsyncProductService(ProductCalls, AsyncResourceService[Product]):  # aio/services/product.py
     resolve_discount = async_method(ProductCalls._prepare_resolve_discount)

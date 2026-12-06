@@ -1,10 +1,12 @@
-# Publishes the package to PyPI when a GitHub Release is *published*
+# Publishes the package to PyPI when a GitHub Release is published.
+# ``workflow_dispatch`` builds the current revision and uploads it to TestPyPI as a dry run.
 
-name: Python Client - Publish to PyPI
+name: Python Client - Publish
 
 on:
   release:
     types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,7 +26,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           cache: pip
 
       - name: Install dependencies
@@ -33,22 +35,33 @@ jobs:
       - name: Test with pytest
         run: pytest
 
-  publish:
-    name: "Build and publish to PyPI"
+  build:
+    name: "Build and verify distribution"
     runs-on: ubuntu-latest
     needs: test
-
-    environment: pypi
-    permissions:
-      id-token: write
 
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           cache: pip
+
+      - name: Check that the release tag matches the package version
+        if: github.event_name == 'release'
+        run: |
+          python - <<'PY'
+          import os
+          import tomllib
+
+          with open("pyproject.toml", "rb") as fh:
+              version = tomllib.load(fh)["project"]["version"]
+          tag = os.environ["GITHUB_REF_NAME"]
+          if tag.removeprefix("v") != version:
+              raise SystemExit(f"release tag {tag!r} does not match package version {version!r}")
+          print("tag and version agree:", version)
+          PY
 
       - name: Install build tools
         run: pip install build twine
@@ -58,6 +71,59 @@ jobs:
 
       - name: Check distribution metadata
         run: twine check dist/*
+
+      - name: Store the distribution
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish-testpypi:
+    name: "Publish to TestPyPI (dry run)"
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/netlicensing-client
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Download the distribution
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  publish:
+    name: "Publish to PyPI"
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.event_name == 'release'
+
+    environment:
+      name: pypi
+      url: https://pypi.org/p/netlicensing-client
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Download the distribution
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1

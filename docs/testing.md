@@ -2,8 +2,9 @@
 
 ## Unit tests (default, offline)
 
-`pytest` (or `scripts/test-all.sh` for Python 3.11-3.16) runs everything under `tests/` except the live suite. All
-HTTP goes through `httpx.MockTransport`; no network is used. CI runs only this suite.
+`pytest` (or `scripts/test-all.sh` for Python 3.12-3.16) runs everything under `tests/` except the live suite. All
+HTTP goes through `httpx.MockTransport`; no network is used. CI runs this suite on every push and pull
+request, and the live suite on a weekly schedule and on manual dispatch.
 
 ## Live tests (opt-in)
 

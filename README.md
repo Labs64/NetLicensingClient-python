@@ -12,7 +12,7 @@
 
 Python client for the [Labs64 NetLicensing](https://netlicensing.io) RESTful API: a synchronous and an
 asynchronous client with the same services, typed models, spec-accurate errors and an optional verifier for
-signed (XML-DSig) validation responses. Python 3.11+, built on [httpx](https://www.python-httpx.org/) and
+signed (XML-DSig) validation responses. Python 3.12+, built on [httpx](https://www.python-httpx.org/) and
 [Pydantic v2](https://docs.pydantic.dev/).
 
 ## Installation

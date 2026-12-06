@@ -27,7 +27,7 @@ try:
 
     _CLIENT_VERSION = _pkg_version("netlicensing-client")
 except Exception:  # pragma: no cover
-    _CLIENT_VERSION = "0.1.0"  # pragma: no cover
+    from netlicensing._version import __version__ as _CLIENT_VERSION
 
 JsonObject = Mapping[str, Any]
 T = TypeVar("T")

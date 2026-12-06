@@ -10,7 +10,7 @@ This document gives Claude Code everything it needs to navigate, modify, and ext
 |---|---|
 | Package name | `netlicensing-client` |
 | PyPI import name | `import netlicensing` |
-| Python requirement | `>= 3.11` |
+| Python requirement | `>= 3.12` (3.16 experimental) |
 | Runtime dependencies | `httpx >= 0.25, < 1` · `pydantic >= 2.5, < 3` |
 | Project layout | `src/` layout — library lives in `src/netlicensing/` |
 | Entry point | `src/netlicensing/__init__.py` re-exports everything public |
@@ -24,6 +24,7 @@ This document gives Claude Code everything it needs to navigate, modify, and ext
 ```
 src/netlicensing/
 ├── __init__.py          # All public symbols re-exported here
+├── _version.py          # Single source of truth for __version__ (tested against pyproject.toml)
 ├── _core.py             # Sans-I/O core: RequestSpec, Call[T], check_response, RetryPolicy, next_action
 ├── client.py            # NetLicensingClient — the sync client
 ├── async_client.py      # AsyncNetLicensingClient — the async twin (same kwargs/services, awaitable)
@@ -49,25 +50,31 @@ src/netlicensing/
     ├── bundle.py        # BundleService — extra: obtain()
     ├── license.py       # LicenseService
     ├── license_template.py  # LicenseTemplateService
+    ├── licensing_model.py   # LicensingModelService — render_pricing_table()
     ├── licensee.py      # LicenseeService — extra: validate(), transfer()
     ├── notification.py  # NotificationService
     ├── payment_method.py # PaymentMethodService
     ├── product.py       # ProductService
     ├── product_module.py # ProductModuleService
+    ├── reporting.py     # ReportingService — chart reports (get())
     ├── token.py         # TokenService — extra: create_shop_token(), create_api_key_token()
     ├── transaction.py   # TransactionService
-    ├── utility.py       # UtilityService — list_countries(), list_license_types(), list_licensing_models()
-    └── validation.py    # ValidationService — thin delegate to licensees.validate()
+    ├── utility.py       # UtilityService — list_countries(), list_currencies(), list_license_types(), list_licensing_models()
+    └── validation.py    # ValidationService — reuses LicenseeCalls._prepare_validate (sync + async)
 
 tests/
 ├── conftest.py          # Shared fixtures: make_client, envelope helpers, form_body
 ├── test_client.py       # NetLicensingClient unit tests
 ├── test_internals.py    # Fine-grained coverage: config, serialize_form, response parsing, helpers
 ├── test_models.py       # Model + enum unit tests
-├── test_services.py     # Service method tests (23 tests, covers all services)
+├── test_services.py     # Service method tests (29 tests, covers all services)
 ├── test_async_client.py # Async client: table of every async service method, retries, lifecycle, gather
 ├── test_async_parity.py # Every public sync method has an async twin with the same signature
 ├── test_dispatch.py     # sync_method/async_method metadata and guards
+├── test_new_fields.py   # Typed spec fields and read-only to_form() exclusions
+├── test_spec_coverage.py # Every OpenAPI operation maps to a client method
+├── test_demo.py         # demo/app.py subcommands against MockTransport (incl. lifecycle)
+├── test_version.py      # pyproject.toml version equals netlicensing.__version__
 ├── test_docs_examples.py # Runs the usage examples of docs/architecture.md
 ├── test_xml_envelope.py # XML envelope -> JSON-shaped dict, unsafe XML refused
 ├── test_xmldsig.py      # Java XMLDSigValidatorCustomTest parity + adversarial cases
@@ -75,10 +82,12 @@ tests/
 ├── test_xmldsig_docs.py # Runs the examples of docs/xmldsig.md
 ├── xmldsig_helpers.py   # Test signer (test key only) and skip marker for the xmldsig extra
 ├── fixtures/xmldsig/    # Java client fixtures (Apache-2.0), see its README.md
-└── test_live_demo.py    # Skipped unless NETLICENSING_LIVE_DEMO=1
+├── fixtures/netlicensing.yaml # Committed OpenAPI 3.1.1 spec used by test_spec_coverage.py
+├── test_doc_snippets.py # Runs the <!-- check --> blocks of README and the guides
+└── live/                # Live demo:demo suite; skipped unless NETLICENSING_LIVE_DEMO=1
 
 demo/
-└── app.py               # CLI demo: `validate` and `shop-token` subcommands
+└── app.py               # CLI demo: `validate`, `shop-token`, `lifecycle`, `offline-validate`
 ```
 
 ---
@@ -98,15 +107,15 @@ twine check dist/*         # verify package metadata
 ## Running Tests
 
 ```bash
-pytest                          # all tests (101 pass, 1 skipped)
+pytest                          # full offline suite (live tests skip)
 pytest tests/test_services.py   # only service tests
 pytest -k "token"               # filter by name
 pytest --no-cov                 # skip coverage (faster)
-NETLICENSING_LIVE_DEMO=1 pytest tests/test_live_demo.py  # live API tests
+NETLICENSING_LIVE_DEMO=1 pytest tests/live  # live API tests (see docs/testing.md)
 ```
 
 Coverage is reported automatically (`--cov=src/netlicensing --cov-report=term-missing`).  
-Target: 99%+ (only 3 genuinely unreachable lines are excluded with `# pragma: no cover`).
+Target: 99%+ (only a few genuinely unreachable lines are excluded with `# pragma: no cover`).
 
 ---
 
@@ -118,6 +127,7 @@ The single entry point. Instantiated directly by consumers:
 
 ```python
 from netlicensing import NetLicensingClient
+
 client = NetLicensingClient(api_key="...", base_url="https://...")
 ```
 
@@ -237,7 +247,9 @@ All concrete `_prepare_create` / `_prepare_update` methods call `_prepare_create
 | `bundles` | `bundle` | `Bundle` |
 | `notifications` | `notification` | `Notification` |
 | `utility` | — | various |
-| `validation` | — | delegates to `licensees.validate()` |
+| `licensing_models` | — | `str` (rendered pricing-table HTML) |
+| `reporting` | — | `Chart` |
+| `validation` | — | `ValidationResult` (reuses `LicenseeCalls._prepare_validate`) |
 
 **Service helpers** (`services/helpers.py`):
 - `encode_filter(filter_)` — `{"active": True}` → `"active=True"` (semicolon-separated)
@@ -255,6 +267,7 @@ All concrete `_prepare_create` / `_prepare_update` methods call `_prepare_create
    from netlicensing.services._dispatch import sync_method
    from netlicensing.services.base import ResourceCalls, ResourceService
 
+
    class MyResourceCalls(ResourceCalls[MyModel]):
        endpoint = "myresource"
        item_type = "MyResource"
@@ -262,6 +275,7 @@ All concrete `_prepare_create` / `_prepare_update` methods call `_prepare_create
 
        def _prepare_create(self, /, *, number: str | None = None, **props: Any) -> Call[MyModel]:
            return self._prepare_create_resource(None, number=number, **props)
+
 
    class MyResourceService(MyResourceCalls, ResourceService[MyModel]):
        create = sync_method(MyResourceCalls._prepare_create)
@@ -289,7 +303,7 @@ class MyEntity(NetLicensingModel):
     active: bool | None = None
     number: str | None = None
     name: str | None = None
-    some_field: str | None = Field(default=None, alias="someField")   # camelCase API name
+    some_field: str | None = Field(default=None, alias="someField")  # camelCase API name
 
     def to_form(self, *, exclude: set[str] | None = None) -> dict[str, FormValue]:
         # override only if you need to exclude read-only fields or transform values
@@ -332,7 +346,7 @@ envelope("Product", {"number": "P-1", "active": True})
 page_envelope("Licensee", [{"number": "C-1"}, {"number": "C-2"}])
 
 # Validation response
-validation_envelope(valid=True)   # includes one ProductModuleValidation item
+validation_envelope(valid=True)  # includes one ProductModuleValidation item
 
 # Parse form body sent in a POST
 form_body(requests_seen[0])  # -> {"number": "P-1", "active": "true"}
@@ -352,12 +366,15 @@ with pytest.raises(NetLicensingAuthError):
 
 # Test retry behaviour (use retry_backoff=0 in make_client — it already does)
 call_count = 0
+
+
 def handler(request):
     nonlocal call_count
     call_count += 1
     if call_count < 3:
         return httpx.Response(503, request=request)
     return httpx.Response(200, json=envelope(...), request=request)
+
 
 # Test sleep is called
 with unittest.mock.patch("netlicensing.client.time.sleep") as mock_sleep:
@@ -418,10 +435,11 @@ Always use the Python snake_case name in service method kwargs; these are transl
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `netlicensing-python-ci.yml` | push / PR to master | lint (mypy), test matrix (3.11–3.14), build + twine check, Codecov upload |
-| `netlicensing-publish-pypi.yml` | release published | test → build → publish to PyPI via OIDC Trusted Publisher |
+| `netlicensing-python-ci.yml` | push / PR to master, weekly schedule, manual | ruff (lint + format), mypy, test matrix 3.12–3.15 (3.16 allowed to fail), wheel import check, Codecov upload; scheduled live demo suite |
+| `netlicensing-publish-pypi.yml` | release published, manual | tag/version check → test → build → PyPI via OIDC Trusted Publisher; manual runs go to TestPyPI |
 
 All workflows use `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24=true` to silence Node.js 20 deprecation warnings (remove once action versions ship native Node 24 support).
 
 Both workflows require `permissions: contents: read` at the workflow level (CodeQL requirement). The publish job additionally needs `id-token: write` for OIDC.
 
+Dependabot (`.github/dependabot.yml`) opens weekly grouped pull requests for pip and GitHub Actions updates.
