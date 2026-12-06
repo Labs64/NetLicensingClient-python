@@ -116,15 +116,6 @@ Constructor arguments win over environment variables, which win over the default
 and parses only the signed content; `verify_validation_file()` does the same offline for a stored response. Always
 pin the public key. See [docs/xmldsig.md](docs/xmldsig.md) for what is and is not verified.
 
-## Documentation
-
-- [docs/index.md](docs/index.md): map of all guides
-- [docs/sync-async.md](docs/sync-async.md), [docs/errors-and-retries.md](docs/errors-and-retries.md),
-  [docs/architecture.md](docs/architecture.md), [docs/xmldsig.md](docs/xmldsig.md),
-  [docs/testing.md](docs/testing.md), [docs/spec-coverage.md](docs/spec-coverage.md),
-  [docs/mcp-adoption.md](docs/mcp-adoption.md)
-- [CHANGELOG.md](CHANGELOG.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md)
-
 ## References
 
 - [NetLicensing RESTful API](https://netlicensing.io/wiki/restful-api) (wiki) and the
@@ -132,10 +123,6 @@ pin the public key. See [docs/xmldsig.md](docs/xmldsig.md) for what is and is no
 - [Security / API key identification](https://netlicensing.io/wiki/security),
   [Licensing models](https://netlicensing.io/wiki/licensing-models),
   [Management console](https://ui.netlicensing.io)
-- [netlicensing-client on PyPI](https://pypi.org/project/netlicensing-client/)
-- Other Labs64 clients: [Java](https://github.com/Labs64/NetLicensingClient-java),
-  [JavaScript](https://github.com/Labs64/NetLicensingClient-javascript); the
-  [NetLicensing MCP server](https://github.com/Labs64/NetLicensing-MCP)
 
 ## How to Contribute
 
