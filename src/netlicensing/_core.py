@@ -25,6 +25,10 @@ from netlicensing.models.response import NetLicensingResponse, response_message
 if TYPE_CHECKING:
     from netlicensing.config import NetLicensingConfig
 
+ABOUT = (
+    "Labs64 NetLicensing is a Licensing-as-a-Service platform for "
+    "software vendors and developers integrating license management."
+)
 RETRYABLE_STATUS = frozenset({408, 429, 500, 502, 503, 504})
 IDEMPOTENT_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _MAX_BACKOFF_EXPONENT = 30
@@ -206,6 +210,19 @@ def build_auth(config: NetLicensingConfig) -> tuple[str, str] | None:
 
 def build_timeout(config: NetLicensingConfig) -> httpx.Timeout:
     return httpx.Timeout(config.timeout, connect=config.connect_timeout)
+
+
+def http_client_options(config: NetLicensingConfig, client_version: str) -> dict[str, Any]:
+    """Keyword arguments for ``httpx.Client`` / ``httpx.AsyncClient`` built from ``config``."""
+
+    creds = build_auth(config)
+    return {
+        "base_url": f"{config.base_url}/",
+        "headers": build_default_headers(config, client_version),
+        "auth": httpx.BasicAuth(*creds) if creds else None,
+        "timeout": build_timeout(config),
+        "verify": config.verify,
+    }
 
 
 def parse_payload(response: httpx.Response) -> Any:

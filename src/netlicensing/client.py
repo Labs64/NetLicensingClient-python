@@ -9,14 +9,13 @@ from typing import Any, TypeVar
 import httpx
 
 from netlicensing._core import (
+    ABOUT,
     Call,
     RequestSpec,
     RetryPolicy,
-    build_auth,
-    build_default_headers,
     build_request,
-    build_timeout,
     check_response,
+    http_client_options,
     next_action,
 )
 from netlicensing.config import NetLicensingConfig
@@ -75,15 +74,7 @@ class NetLicensingClient:
         self._install_services()
 
     def _build_http_client(self, *, transport: httpx.BaseTransport | None = None) -> httpx.Client:
-        creds = build_auth(self.config)
-        return httpx.Client(
-            base_url=f"{self.config.base_url}/",
-            headers=build_default_headers(self.config, _CLIENT_VERSION),
-            auth=httpx.BasicAuth(*creds) if creds else None,
-            timeout=build_timeout(self.config),
-            verify=self.config.verify,
-            transport=transport,
-        )
+        return httpx.Client(**http_client_options(self.config, _CLIENT_VERSION), transport=transport)
 
     def _install_services(self) -> None:
         from netlicensing.services import (
@@ -198,10 +189,7 @@ class NetLicensingClient:
             time.sleep(seconds)
 
     def about(self) -> str:
-        return (
-            "Labs64 NetLicensing is a Licensing-as-a-Service platform for "
-            "software vendors and developers integrating license management."
-        )
+        return ABOUT
 
     def validate(self, licensee_number: str, validation_parameters: Any = None) -> ValidationResult:
         return self.licensees.validate(licensee_number, validation_parameters)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from netlicensing.async_client import AsyncNetLicensingClient
 from netlicensing.client import NetLicensing, NetLicensingClient
 from netlicensing.config import NetLicensingConfig
 from netlicensing.exceptions import (
@@ -50,6 +51,7 @@ from netlicensing.services import LicensingModelService, ReportingService
 
 __all__ = [
     "ApiKeyRole",
+    "AsyncNetLicensingClient",
     "Bundle",
     "Chart",
     "Country",
