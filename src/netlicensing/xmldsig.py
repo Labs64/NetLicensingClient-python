@@ -92,6 +92,8 @@ ALLOWED_EC_CURVES = frozenset({"secp256r1", "secp384r1", "secp521r1"})
 _XPATH_NAME = r"(?:[A-Za-z_][\w.-]*:)?[A-Za-z_][\w.-]*"
 _XPATH_STEP = rf"(?:\*|{_XPATH_NAME})(?:\[@{_XPATH_NAME}='[^']*'\])?"
 _XPATH_PATH = re.compile(rf"//?{_XPATH_STEP}(?:/{_XPATH_STEP})*")
+_XPATH_STEPS = re.compile(rf"/{_XPATH_STEP}")
+MAX_XPATH_STEPS = 16
 
 _DIGESTS: dict[str, Callable[[bytes], Any]] = {"sha1": hashlib.sha1, "sha256": hashlib.sha256}
 
@@ -366,10 +368,10 @@ def _read_filter2(transform: etree._Element) -> tuple[str, dict[str, str]]:
     if xpath.get("Filter") != "intersect" or len(xpath) or not (xpath.text or "").strip():
         raise _fail('Only a single XPath Filter 2.0 expression with Filter="intersect" is supported')
     expression = (xpath.text or "").strip()
-    if not _XPATH_PATH.fullmatch(expression):
+    if not _XPATH_PATH.fullmatch(expression) or len(_XPATH_STEPS.findall(expression)) > MAX_XPATH_STEPS:
         raise _fail(
-            f"Unsupported XPath expression {expression!r}: only a location path of named steps with optional "
-            "[@attribute='literal'] predicates is accepted (no functions, axes or unions)"
+            f"Unsupported XPath expression {expression!r}: only a location path of at most {MAX_XPATH_STEPS} named "
+            "steps with optional [@attribute='literal'] predicates is accepted (no functions, axes or unions)"
         )
     namespaces = {prefix: uri for prefix, uri in xpath.nsmap.items() if prefix}
     return expression, namespaces

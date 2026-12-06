@@ -720,3 +720,47 @@ def test_offline_result_keeps_the_signed_ttl():
 
     result = verify_validation_file(fixture("Isb-DEMO.xml"), PUBLIC)
     assert result.ttl == datetime(2020, 12, 28, 22, 53, 6, 681000, tzinfo=UTC)
+
+
+def _inline_doc_with_filter2(element_count: int, expression: str) -> bytes:
+    """Inline-mode document (attacker-style: own key, own certificate) with a second, XPath reference."""
+
+    filler = b"".join(b"<ns2:x/>" for _ in range(element_count))
+    unsigned = unsigned_nlic().replace(b"<ns2:infos/>", b"<ns2:infos>" + filler + b"</ns2:infos>")
+    document = sign(unsigned, key_info=_key_info(_certificate(_test_private_key())))
+    second = (
+        '<Reference URI=""><Transforms><Transform Algorithm="http://www.w3.org/2002/06/xmldsig-filter2">'
+        f'<XPath xmlns="http://www.w3.org/2002/06/xmldsig-filter2" Filter="intersect">{expression}</XPath>'
+        f'</Transform></Transforms><DigestMethod Algorithm="{SHA256}"/><DigestValue>AAAA</DigestValue></Reference>'
+    )
+    return _resign(document.replace(b"</Reference>", b"</Reference>" + second.encode(), 1))
+
+
+@needs_extra
+def test_xpath_cost_is_bounded_in_inline_mode(monkeypatch):
+    """The reviewer's quadratic expression never reaches the XPath engine; allowed paths are evaluated once."""
+
+    from lxml import etree
+
+    compiled: list[str] = []
+    real_xpath = etree.XPath
+
+    def counting_xpath(expression, **kwargs):
+        compiled.append(expression)
+        return real_xpath(expression, **kwargs)
+
+    monkeypatch.setattr(etree, "XPath", counting_xpath)
+    quadratic = "//*[count(//*[count(//*)=count(//*)])=count(//*)][1]"
+    with pytest.raises(NetLicensingSignatureError, match="Unsupported XPath expression"):
+        verify_signature(_inline_doc_with_filter2(4000, quadratic))
+    assert compiled == []
+    too_long = "/" + "/".join(["*"] * 17)
+    with pytest.raises(NetLicensingSignatureError, match="Unsupported XPath expression"):
+        verify_signature(_inline_doc_with_filter2(10, too_long))
+    assert compiled == []
+    # A grammar-conforming path on 4000 elements: one linear evaluation (the digest then fails: AAAA).
+    started = time.perf_counter()
+    with pytest.raises(NetLicensingSignatureError, match="Digest mismatch for reference 1"):
+        verify_signature(_inline_doc_with_filter2(4000, "//ns2:infos"))
+    assert compiled == ["//ns2:infos"]
+    assert time.perf_counter() - started < 5  # generous: the evaluation is linear, this only catches blow-ups

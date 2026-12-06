@@ -71,7 +71,7 @@ reason and `scripts/test-all.sh` measures coverage without `xmldsig.py`
   C14N 1.0): it covers the whole document except the signature. Any other reference may only select one
   element with one XPath Filter 2.0 `intersect` expression (the second reference of the Java fixture
   `xml-signed-inline-02.xml`). That expression must be a plain location path: a first step that may use `//`,
-  then child steps, each a name or `*` with at most one `[@attr='literal']` predicate. Function calls
+  then child steps (16 steps at most), each a name or `*` with at most one `[@attr='literal']` predicate. Function calls
   (XPath or EXSLT such as `str:padding`), other axes and unions are refused, so evaluation stays linear in
   the document size even in inline mode.
 * The key: the `public_key` argument when given (`ds:KeyInfo` is then ignored completely), otherwise the
