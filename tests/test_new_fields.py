@@ -191,7 +191,7 @@ def test_lenient_threshold_and_price_never_raise(raw, expected):
     elif expected == "abc":
         assert pm.yellow_threshold == "abc" and lic.price == "abc" and lic.time_volume == "abc"
         assert pm.to_form()["yellowThreshold"] == "abc"
-        assert lic.to_form()["price"] == "abc"
+        assert LicenseTemplate.model_validate({"price": raw}).to_form()["price"] == "abc"
     else:
         assert pm.yellow_threshold == Decimal(expected)
         assert lic.price == Decimal(expected)

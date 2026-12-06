@@ -155,7 +155,7 @@ class ProductDiscount(NetLicensingModel):
         return self
 
     def as_api_value(self) -> str:
-        amount: Decimal | None
+        amount: Decimal | str | None
         suffix = ""
         if self.amount_percent is not None:
             amount = self.amount_percent
