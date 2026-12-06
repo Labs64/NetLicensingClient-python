@@ -13,7 +13,7 @@ from netlicensing.models.response import validation_from_response
 from netlicensing.services._dispatch import sync_method
 from netlicensing.services.base import ResourceCalls, ResourceService, _true
 from netlicensing.services.helpers import merge_payload
-from netlicensing.xmldsig import PUBLIC_KEY_REQUIRED, require_extra, verify_and_parse
+from netlicensing.xmldsig import PUBLIC_KEY_REQUIRED, _load_public_key, require_extra, verify_and_parse
 
 
 def _verified_validation(body: bytes, *, public_key: str | bytes | None) -> ValidationResult:
@@ -119,6 +119,8 @@ class LicenseeCalls(ResourceCalls[Licensee]):
         if public_key is None and not trust_inline_key:
             raise NetLicensingSignatureError(PUBLIC_KEY_REQUIRED)
         require_extra()  # fail before sending anything if the extra is missing
+        if public_key is not None:
+            _load_public_key(public_key)  # a malformed key fails here, before the request is sent
         return make_call(
             partial(_verified_validation, public_key=public_key),
             "POST",

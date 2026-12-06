@@ -310,3 +310,17 @@ def test_deeply_nested_signed_response_is_a_signature_error(make_client, depth):
     client = make_client(_xml(document))
     with pytest.raises(NetLicensingSignatureError, match="nested deeper than 64" if depth < 256 else "Malformed XML"):
         client.validate("C-1", public_key=PUBLIC)
+
+
+@needs_extra
+async def test_malformed_public_key_fails_before_any_request(make_client, make_async_client, requests_seen):
+    client = make_client(_xml(SIGNED))
+    for key in ("not a key", "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n", b""):
+        with pytest.raises(NetLicensingSignatureError, match="public_key is not a PEM"):
+            client.validate("C-1", public_key=key)
+    async_client = make_async_client(_xml(SIGNED))
+    with pytest.raises(NetLicensingSignatureError, match="public_key is not a PEM"):
+        await async_client.licensees.validate("C-1", public_key="not a key")
+    with pytest.raises(NetLicensingSignatureError, match="public_key is not a PEM"):
+        await async_client.validation.validate("C-1", verify_signature=True, public_key="not a key")
+    assert requests_seen == []
