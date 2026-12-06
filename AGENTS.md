@@ -24,7 +24,9 @@ This document gives Claude Code everything it needs to navigate, modify, and ext
 ```
 src/netlicensing/
 ├── __init__.py          # All public symbols re-exported here
-├── client.py            # NetLicensingClient — the main class
+├── _core.py             # Sans-I/O core: RequestSpec, Call[T], check_response, RetryPolicy, next_action
+├── client.py            # NetLicensingClient — the sync client
+├── async_client.py      # AsyncNetLicensingClient — the async twin (same kwargs/services, awaitable)
 ├── config.py            # NetLicensingConfig (frozen dataclass) + env-var helpers
 ├── exceptions.py        # Full exception hierarchy
 ├── py.typed             # PEP 561 marker — do not delete
@@ -34,9 +36,13 @@ src/netlicensing/
 │   ├── entities.py      # All entity models + all enums
 │   ├── pagination.py    # Page[T] generic model
 │   └── response.py      # NetLicensingResponse envelope parser + helpers
-└── services/
+├── aio/
+│   ├── __init__.py      # AsyncNetLicensingClient
+│   └── services/        # AsyncXService(XCalls, AsyncResourceService) — one-line async_method wrappers
+└── services/            # each module: XCalls (shared _prepare_* -> Call[T]) + XService (sync wrappers)
     ├── __init__.py      # Re-exports all service classes
-    ├── base.py          # ResourceService[ModelT] generic CRUD base
+    ├── _dispatch.py     # sync_method()/async_method(): public methods generated from _prepare_*
+    ├── base.py          # ResourceCalls[ModelT] shared CRUD, ResourceService[ModelT] sync base, next_page()
     ├── helpers.py       # encode_filter(), merge_payload(), clean_params()
     ├── bundle.py        # BundleService — extra: obtain()
     ├── license.py       # LicenseService
@@ -57,6 +63,10 @@ tests/
 ├── test_internals.py    # Fine-grained coverage: config, serialize_form, response parsing, helpers
 ├── test_models.py       # Model + enum unit tests
 ├── test_services.py     # Service method tests (23 tests, covers all services)
+├── test_async_client.py # Async client: table of every async service method, retries, lifecycle, gather
+├── test_async_parity.py # Every public sync method has an async twin with the same signature
+├── test_dispatch.py     # sync_method/async_method metadata and guards
+├── test_docs_examples.py # Runs the usage examples of docs/architecture.md
 └── test_live_demo.py    # Skipped unless NETLICENSING_LIVE_DEMO=1
 
 demo/
@@ -106,10 +116,10 @@ client = NetLicensingClient(api_key="...", base_url="https://...")
 Key points:
 - Wraps `httpx.Client` — **synchronous only**
 - Auth is HTTP Basic: API key → `BasicAuth("apiKey", key)`, username/password → `BasicAuth(username, password)`
-- All 12 services are lazy-installed as attributes in `_install_services()`
-- `_request(method, path, *, params, data, json, headers, expected_status)` is the **single HTTP gateway** — all service code calls this
-- Retry loop (policy in `_core.RetryPolicy`): max `config.retries + 1` attempts; waits `Retry-After` when present, else `config.retry_backoff * 2^attempt` seconds; a `Retry-After` above `config.max_retry_after` (spec says 300 s) is not waited out: the error is raised at once with `.retry_after` set; retries on timeout, network errors, and `{408, 429, 500, 502, 503, 504}` for idempotent methods only (`GET`, `HEAD`, `OPTIONS`)
-- `_handle_response()` raises on non-2xx AND on 2xx responses that contain ERROR-level infos in the envelope
+- All 14 services are installed as attributes in `_install_services()`
+- `_send(spec)` is the **single HTTP gateway**; services build a `Call` (request + parser) and run it via `_execute(call)`; `_request(method, path, ...)` remains as a low-level helper. `AsyncNetLicensingClient` mirrors all of this with `await` (see `docs/architecture.md`)
+- Retry loop (policy in `_core.RetryPolicy`): max `config.retries + 1` attempts; waits `Retry-After` when present, else `config.retry_backoff * 2^min(attempt, 30)` seconds capped at `max(max_retry_after, retry_backoff)`; a `Retry-After` above `config.max_retry_after` (spec says 300 s) is not waited out: the error is raised at once with `.retry_after` set; retries on timeout, network errors, and `{408, 429, 500, 502, 503, 504}` for idempotent methods only (`GET`, `HEAD`, `OPTIONS`)
+- `_core.check_response()` raises on non-2xx AND on 2xx responses that contain ERROR-level infos in the envelope
 - `NetLicensing` is an alias for `NetLicensingClient` (backwards compat)
 - Shortcuts: `client.validate(...)`, `client.get_licensee(...)`, `client.delete_licensee(...)`
 
@@ -189,18 +199,20 @@ Key helpers:
 
 ### 5. Services (`services/`)
 
-**`ResourceService[ModelT]`** (`services/base.py`) — generic base for all resource services:
+Each operation is written once as `XCalls._prepare_<name>(self, /, ...) -> Call[T]` (no I/O); `XService` and `AsyncXService` expose it with `<name> = sync_method(...)` / `async_method(...)`. Details and rationale: `docs/architecture.md`.
+
+**`ResourceService[ModelT]`** (`services/base.py`) — generic base for all resource services (shared logic in `ResourceCalls`, async twin `AsyncResourceService`):
 
 | Method | HTTP | Path |
 |---|---|---|
 | `get(number)` | GET | `/{endpoint}/{number}` |
 | `list(filter, *, params, **query)` | GET | `/{endpoint}` |
 | `iterate(filter, ...)` | GET | `/{endpoint}` (yields items, no multi-page) |
-| `_create_resource(resource, **props)` | POST | `/{endpoint}` |
-| `_update_resource(number, resource, **props)` | POST | `/{endpoint}/{number}` |
+| `_prepare_create_resource(resource, **props)` | POST | `/{endpoint}` |
+| `_prepare_update_resource(number, resource, **props)` | POST | `/{endpoint}/{number}` |
 | `delete(number, *, force_cascade)` | DELETE | `/{endpoint}/{number}` |
 
-All concrete services call `_create_resource` / `_update_resource` from their `create()` / `update()` methods after mapping Python kwargs to API camelCase field names.
+All concrete `_prepare_create` / `_prepare_update` methods call `_prepare_create_resource` / `_prepare_update_resource` after mapping Python kwargs to API camelCase field names (`_create_resource` / `_update_resource` remain on the sync base for old subclasses).
 
 **Service → endpoint → model mapping:**
 
@@ -230,24 +242,29 @@ All concrete services call `_create_resource` / `_update_resource` from their `c
 
 1. Create `src/netlicensing/services/myresource.py`:
    ```python
+   from netlicensing._core import Call
    from netlicensing.models import MyModel  # or add to entities.py first
-   from netlicensing.services.base import ResourceService
+   from netlicensing.services._dispatch import sync_method
+   from netlicensing.services.base import ResourceCalls, ResourceService
 
-   class MyResourceService(ResourceService[MyModel]):
+   class MyResourceCalls(ResourceCalls[MyModel]):
        endpoint = "myresource"
        item_type = "MyResource"
        model = MyModel
 
-       def create(self, *, number: str | None = None, **props: Any) -> MyModel:
-           return self._create_resource(None, number=number, **props)
+       def _prepare_create(self, /, *, number: str | None = None, **props: Any) -> Call[MyModel]:
+           return self._prepare_create_resource(None, number=number, **props)
 
-       def update(self, number: str, **props: Any) -> MyModel:
-           return self._update_resource(number, None, **props)
+   class MyResourceService(MyResourceCalls, ResourceService[MyModel]):
+       create = sync_method(MyResourceCalls._prepare_create)
    ```
 
-2. Export from `src/netlicensing/services/__init__.py`.
+2. Create `src/netlicensing/aio/services/myresource.py` with
+   `class AsyncMyResourceService(MyResourceCalls, AsyncResourceService[MyModel])` and
+   `create = async_method(MyResourceCalls._prepare_create)`.
 
-3. Install in `client.py` `_install_services()`: `self.myresources = MyResourceService(self)`.
+3. Export from `services/__init__.py` and `aio/services/__init__.py`; install in both clients'
+   `_install_services()`: `self.myresources = MyResourceService(self)` / `AsyncMyResourceService(self)`.
 
 4. Export `MyResourceService` + `MyModel` from `src/netlicensing/__init__.py` and add to `__all__`.
 
@@ -361,7 +378,7 @@ NetLicensing REST API uses camelCase in JSON/form bodies. Pydantic aliases map b
 | `shop_url` | `shopURL` |
 | `success_url` | `successURL` |
 
-Always use the Python snake_case name in service method kwargs; these are translated to camelCase when passed to `_create_resource`/`_update_resource`.
+Always use the Python snake_case name in service method kwargs; these are translated to camelCase when passed to `_prepare_create_resource`/`_prepare_update_resource`.
 
 ---
 
