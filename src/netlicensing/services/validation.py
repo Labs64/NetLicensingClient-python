@@ -25,15 +25,21 @@ class ValidationCalls(ServiceCalls):
         *,
         verify_signature: bool = False,
         public_key: str | bytes | None = None,
+        trust_inline_key: bool = False,
         **extra_parameters: Any,
     ) -> Call[ValidationResult]:
-        """Same as ``licensees.validate``, including XML-DSig verification (``verify_signature``, ``public_key``)."""
+        """Same as ``licensees.validate``, including XML-DSig verification.
+
+        ``public_key`` turns verification on; ``verify_signature=True`` without it fails closed unless
+        ``trust_inline_key=True`` (integrity only, not authenticity: diagnostics and Java parity only).
+        """
 
         return _LICENSEES._prepare_validate(
             licensee_number,
             parameters,
             verify_signature=verify_signature,
             public_key=public_key,
+            trust_inline_key=trust_inline_key,
             **extra_parameters,
         )
 

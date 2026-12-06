@@ -9,7 +9,8 @@ import pytest
 
 from netlicensing import NetLicensingNotFoundError, NetLicensingSignatureError, ValidationParameters
 from netlicensing._core import build_request, check_response, make_call, parse_payload
-from netlicensing.exceptions import NetLicensingHTTPError
+from netlicensing.exceptions import NetLicensingHTTPError, NetLicensingValidationError
+from netlicensing.xmldsig import PUBLIC_KEY_REQUIRED
 from tests.conftest import form_body, validation_envelope
 from tests.xmldsig_helpers import fixture, needs_extra
 
@@ -111,11 +112,69 @@ def test_public_key_alone_turns_verification_on(make_client, requests_seen):
     assert requests_seen[0].headers["Accept"] == "application/xml"
 
 
-@needs_extra
-def test_inline_mode_needs_key_info(make_client):
+def test_verify_signature_without_public_key_fails_closed_before_any_request(make_client, requests_seen):
     client = make_client(_xml(SIGNED))
+    for call in (
+        lambda: client.licensees.validate("C-1", verify_signature=True),
+        lambda: client.validate("C-1", verify_signature=True),
+        lambda: client.validation.validate("C-1", verify_signature=True),
+    ):
+        with pytest.raises(NetLicensingSignatureError, match="public_key is required") as excinfo:
+            call()
+        assert str(excinfo.value) == PUBLIC_KEY_REQUIRED
+    assert requests_seen == []
+
+
+async def test_async_verify_signature_without_public_key_fails_closed(make_async_client, requests_seen):
+    client = make_async_client(_xml(SIGNED))
+    with pytest.raises(NetLicensingSignatureError, match="trust_inline_key=True"):
+        await client.licensees.validate("C-1", verify_signature=True)
+    with pytest.raises(NetLicensingSignatureError, match="public_key is required"):
+        await client.validate("C-1", verify_signature=True)
+    with pytest.raises(NetLicensingSignatureError, match="public_key is required"):
+        await client.validation.validate("C-1", verify_signature=True)
+    assert requests_seen == []
+
+
+@needs_extra
+def test_trust_inline_key_uses_the_embedded_certificate(make_client, requests_seen):
+    client = make_client(_xml(fixture("xml-signed-inline-01.xml")))
+    # The inline fixture is an invoice, not a NetLicensing envelope: verification passes, parsing refuses it.
+    with pytest.raises(NetLicensingValidationError, match="Not a NetLicensing response"):
+        client.licensees.validate("C-1", trust_inline_key=True)
+    assert requests_seen[0].headers["Accept"] == "application/xml"
+    client = make_client(_xml(SIGNED))  # no KeyInfo to trust
     with pytest.raises(NetLicensingSignatureError, match="no ds:KeyInfo"):
-        client.licensees.validate("C-1", verify_signature=True)
+        client.licensees.validate("C-1", verify_signature=True, trust_inline_key=True)
+
+
+@needs_extra
+async def test_attacker_signed_response_passes_only_with_trust_inline_key(make_client, make_async_client):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    from tests.test_xmldsig import _certificate, _key_info
+    from tests.xmldsig_helpers import sign, unsigned_nlic
+
+    attacker = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    attacker_pem = attacker.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+    forged = sign(
+        unsigned_nlic().replace(b">Msb-DEMO<", b">FORGED<"),
+        private_key_pem=attacker_pem,
+        key_info=_key_info(_certificate(attacker)),
+    )
+    client = make_client(_xml(forged))
+    assert client.licensees.validate("C-1", trust_inline_key=True).validations[0].product_module_number == "FORGED"
+    with pytest.raises(NetLicensingSignatureError, match="Signature does not verify"):
+        client.licensees.validate("C-1", public_key=PUBLIC)
+    with pytest.raises(NetLicensingSignatureError, match="Signature does not verify"):
+        client.licensees.validate("C-1", public_key=PUBLIC, trust_inline_key=True)  # a pinned key always wins
+    async_client = make_async_client(_xml(forged))
+    assert (await async_client.validate("C-1", trust_inline_key=True)).validations[0].product_module_number == "FORGED"
+    with pytest.raises(NetLicensingSignatureError, match="Signature does not verify"):
+        await async_client.validate("C-1", verify_signature=True, public_key=PUBLIC)
 
 
 @needs_extra

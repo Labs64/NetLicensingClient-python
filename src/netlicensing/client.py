@@ -198,11 +198,16 @@ class NetLicensingClient:
         *,
         verify_signature: bool = False,
         public_key: str | bytes | None = None,
+        trust_inline_key: bool = False,
     ) -> ValidationResult:
-        """Validate a licensee; see ``licensees.validate`` for XML-DSig verification."""
+        """Validate a licensee; see ``licensees.validate`` for XML-DSig verification (``public_key``)."""
 
         return self.licensees.validate(
-            licensee_number, validation_parameters, verify_signature=verify_signature, public_key=public_key
+            licensee_number,
+            validation_parameters,
+            verify_signature=verify_signature,
+            public_key=public_key,
+            trust_inline_key=trust_inline_key,
         )
 
     def get_licensee(self, licensee_number: str) -> Licensee:

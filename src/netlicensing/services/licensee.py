@@ -7,12 +7,13 @@ from functools import partial
 from typing import Any
 
 from netlicensing._core import Call, make_call
+from netlicensing.exceptions import NetLicensingSignatureError
 from netlicensing.models import Licensee, ValidationParameters, ValidationResult
 from netlicensing.models.response import validation_from_response
 from netlicensing.services._dispatch import sync_method
 from netlicensing.services.base import ResourceCalls, ResourceService, _true
 from netlicensing.services.helpers import merge_payload
-from netlicensing.xmldsig import require_extra, verify_and_parse
+from netlicensing.xmldsig import PUBLIC_KEY_REQUIRED, require_extra, verify_and_parse
 
 
 def _verified_validation(body: bytes, *, public_key: str | bytes | None) -> ValidationResult:
@@ -82,14 +83,21 @@ class LicenseeCalls(ResourceCalls[Licensee]):
         product_module_parameters: dict[str, dict[str, Any] | None] | None = None,
         verify_signature: bool = False,
         public_key: str | bytes | None = None,
+        trust_inline_key: bool = False,
         **extra_parameters: Any,
     ) -> Call[ValidationResult]:
         """Validate the licensee's licenses.
 
-        ``verify_signature=True`` (implied by ``public_key``) asks for the XML response, verifies its XML-DSig
-        signature with ``public_key`` (PEM; without it, the certificate embedded in the response) and parses
-        the result from the signed content only. An unsigned, tampered or wrongly signed response raises
-        :class:`~netlicensing.exceptions.NetLicensingSignatureError`. Needs ``netlicensing-client[xmldsig]``.
+        ``public_key`` (the vendor's PEM public key or certificate) turns on XML-DSig verification
+        (``verify_signature=True`` is then redundant): the call asks for the XML response, verifies its
+        signature against that key and parses the result from the signed content only. An unsigned, tampered
+        or wrongly signed response raises :class:`~netlicensing.exceptions.NetLicensingSignatureError`.
+        ``verify_signature=True`` without ``public_key`` fails closed before any request is sent.
+
+        ``trust_inline_key=True`` (with no ``public_key``) verifies against the key embedded in the response.
+        That proves integrity only, not authenticity: anyone can sign a forged response with their own key.
+        It exists for diagnostics and parity with the Java client; never rely on it for licensing decisions.
+        Verification needs ``netlicensing-client[xmldsig]``.
         """
 
         validation_parameters = parameters
@@ -106,8 +114,10 @@ class LicenseeCalls(ResourceCalls[Licensee]):
             **extra_parameters,
         )
         path = self._item_path(number, "validate")
-        if not (verify_signature or public_key is not None):
+        if not (verify_signature or public_key is not None or trust_inline_key):
             return make_call(validation_from_response, "POST", path, data=data)
+        if public_key is None and not trust_inline_key:
+            raise NetLicensingSignatureError(PUBLIC_KEY_REQUIRED)
         require_extra()  # fail before sending anything if the extra is missing
         return make_call(
             partial(_verified_validation, public_key=public_key),

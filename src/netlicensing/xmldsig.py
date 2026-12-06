@@ -43,6 +43,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "INSTALL_HINT",
+    "PUBLIC_KEY_REQUIRED",
     "contains_signature",
     "require_extra",
     "verify_and_parse",
@@ -50,6 +51,10 @@ __all__ = [
     "verify_validation_file",
 ]
 
+PUBLIC_KEY_REQUIRED = (
+    "public_key is required for signature verification; pass trust_inline_key=True to verify against the key "
+    "embedded in the response (integrity only, not authenticity)"
+)
 INSTALL_HINT = 'XML signature verification needs the optional extra: pip install "netlicensing-client[xmldsig]"'
 
 DSIG_NS = "http://www.w3.org/2000/09/xmldsig#"
@@ -115,8 +120,11 @@ def verify_signature(xml: str | bytes, public_key: str | bytes | None = None) ->
     """Verify the enveloped XML-DSig signature of ``xml``; return ``None`` or raise.
 
     ``public_key`` is the vendor's PEM public key (``-----BEGIN PUBLIC KEY-----``) or a PEM certificate.
-    Without it the certificate embedded in ``ds:KeyInfo`` is used, which only shows that the document was
-    not changed since someone signed it: always pass the vendor key in production.
+
+    .. warning::
+       Without ``public_key`` the certificate embedded in ``ds:KeyInfo`` is used (Java-client parity). That
+       proves integrity only, not authenticity: anyone can sign a forged document with their own key and
+       embed its certificate. Use it for diagnostics only; always pass the vendor key for trust decisions.
 
     Raises :class:`~netlicensing.exceptions.NetLicensingSignatureError` on any failure, and
     :class:`ImportError` if the ``xmldsig`` extra is not installed.
@@ -127,6 +135,10 @@ def verify_signature(xml: str | bytes, public_key: str | bytes | None = None) ->
 
 def verify_and_parse(xml: str | bytes, public_key: str | bytes | None = None) -> dict[str, Any]:
     """Verify ``xml`` like :func:`verify_signature` and return its envelope in the JSON dict shape.
+
+    .. warning::
+       Without ``public_key`` this trusts the key embedded in the document: integrity only, not
+       authenticity (see :func:`verify_signature`). Pass the vendor key for trust decisions.
 
     The envelope is built only from the canonical bytes covered by the whole-document reference (the
     document as signed, without the signature), never from the input as received, so content placed
