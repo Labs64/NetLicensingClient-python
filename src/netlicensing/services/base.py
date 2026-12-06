@@ -119,7 +119,9 @@ class ResourceService(Generic[ModelT]):
         resource: ModelT | Mapping[str, Any] | None = None,
         **properties: Any,
     ) -> ModelT:
-        payload = self.client._request("POST", f"{self.endpoint}/{quote_segment(number)}", data=merge_payload(resource, **properties))
+        payload = self.client._request(
+            "POST", f"{self.endpoint}/{quote_segment(number)}", data=merge_payload(resource, **properties)
+        )
         return model_from_response(payload, model=self.model, item_type=self.item_type)
 
     def delete(self, number: str, *, force_cascade: bool = False) -> bool:

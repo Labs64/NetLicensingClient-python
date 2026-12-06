@@ -8,9 +8,7 @@ def _ok(request: httpx.Request) -> httpx.Response:
     return httpx.Response(204, request=request)
 
 
-@pytest.mark.parametrize(
-    "attr", ["products", "product_modules", "license_templates", "licensees", "licenses"]
-)
+@pytest.mark.parametrize("attr", ["products", "product_modules", "license_templates", "licensees", "licenses"])
 def test_force_cascade_sent_where_spec_defines_it(make_client, requests_seen, attr):
     client = make_client(_ok)
     getattr(client, attr).delete("X-1", force_cascade=True)
