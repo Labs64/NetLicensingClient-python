@@ -7,11 +7,55 @@ from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Any, ClassVar
+from typing import Annotated, Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, BeforeValidator, ConfigDict
 
 FormValue = str | list[str]
+
+
+def _blank(value: str) -> bool:
+    return value.strip() == "" or value.strip().lower() == "null"
+
+
+def _lenient_int(value: Any) -> Any:
+    if isinstance(value, str):
+        if _blank(value):
+            return None
+        try:
+            return int(value.strip())
+        except ValueError:
+            return value
+    return value
+
+
+def _lenient_decimal(value: Any) -> Any:
+    if isinstance(value, str):
+        if _blank(value):
+            return None
+        try:
+            parsed = Decimal(value.strip())
+        except ArithmeticError:
+            return value
+        return parsed if parsed.is_finite() else value
+    if isinstance(value, float):
+        return Decimal(str(value))
+    if isinstance(value, int) and not isinstance(value, bool):
+        return Decimal(value)
+    return value
+
+
+def _lenient_datetime(value: Any) -> Any:
+    if isinstance(value, str) and _blank(value):
+        return None
+    return value
+
+
+#: Numeric property types that never raise: clean numbers are parsed, ``""``/``"null"`` become ``None``
+#: and anything else is kept as the raw string (the API types every value as a string).
+LenientInt = Annotated[int | str | None, BeforeValidator(_lenient_int)]
+LenientDecimal = Annotated[Decimal | str | None, BeforeValidator(_lenient_decimal)]
+LenientDatetime = Annotated[datetime | str | None, BeforeValidator(_lenient_datetime)]
 
 
 class NetLicensingModel(BaseModel):

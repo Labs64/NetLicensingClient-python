@@ -9,7 +9,14 @@ from typing import Any, ClassVar
 
 from pydantic import AliasChoices, Field, field_validator, model_validator
 
-from netlicensing.models.base import FormValue, NetLicensingModel, serialize_form
+from netlicensing.models.base import (
+    FormValue,
+    LenientDatetime,
+    LenientDecimal,
+    LenientInt,
+    NetLicensingModel,
+    serialize_form,
+)
 
 
 class _StrEnum(str, Enum):  # noqa: UP042 - keep str() semantics
@@ -136,10 +143,10 @@ class NotificationEvent(_StrEnum):
 
 
 class ProductDiscount(NetLicensingModel):
-    total_price: Decimal | None = Field(default=None, alias="totalPrice")
+    total_price: LenientDecimal = Field(default=None, alias="totalPrice")
     currency: str | None = None
-    amount_fix: Decimal | None = Field(default=None, alias="amountFix")
-    amount_percent: Decimal | None = Field(default=None, alias="amountPercent")
+    amount_fix: LenientDecimal = Field(default=None, alias="amountFix")
+    amount_percent: LenientDecimal = Field(default=None, alias="amountPercent")
 
     @model_validator(mode="after")
     def _check_amount(self) -> ProductDiscount:
@@ -186,9 +193,9 @@ class ProductModule(NetLicensingModel):
     name: str | None = None
     licensing_model: LicensingModel | str | None = Field(default=None, alias="licensingModel")
     product_number: str | None = Field(default=None, alias="productNumber")
-    max_checkout_validity: int | None = Field(default=None, alias="maxCheckoutValidity")
-    yellow_threshold: int | None = Field(default=None, alias="yellowThreshold")
-    red_threshold: int | None = Field(default=None, alias="redThreshold")
+    max_checkout_validity: LenientInt = Field(default=None, alias="maxCheckoutValidity")
+    yellow_threshold: LenientDecimal = Field(default=None, alias="yellowThreshold")
+    red_threshold: LenientDecimal = Field(default=None, alias="redThreshold")
     node_secret_mode: NodeSecretMode | str | None = Field(default=None, alias="nodeSecretMode")
     in_use: bool | None = Field(default=None, alias="inUse")
 
@@ -231,22 +238,22 @@ class LicenseTemplate(NetLicensingModel):
     number: str | None = None
     name: str | None = None
     license_type: LicenseType | str | None = Field(default=None, alias="licenseType")
-    price: Decimal | None = None
+    price: LenientDecimal = None
     currency: str | None = None
     automatic: bool | None = None
     hidden: bool | None = None
     hide_licenses: bool | None = Field(default=None, alias="hideLicenses")
     product_module_number: str | None = Field(default=None, alias="productModuleNumber")
-    time_volume: int | None = Field(default=None, alias="timeVolume")
+    time_volume: LenientInt = Field(default=None, alias="timeVolume")
     time_volume_period: TimeVolumePeriod | str | None = Field(default=None, alias="timeVolumePeriod")
-    max_sessions: int | None = Field(default=None, alias="maxSessions")
-    quantity: int | None = None
+    max_sessions: LenientInt = Field(default=None, alias="maxSessions")
+    quantity: LenientInt = None
     grace_period: bool | None = Field(default=None, alias="gracePeriod")
     promo_code: str | None = Field(default=None, alias="promoCode")
     discount_type: DiscountType | str | None = Field(default=None, alias="discountType")
-    discount_amount: Decimal | None = Field(default=None, alias="discountAmount")
+    discount_amount: LenientDecimal = Field(default=None, alias="discountAmount")
     discount_currency: str | None = Field(default=None, alias="discountCurrency")
-    min_cart_total: Decimal | None = Field(default=None, alias="minCartTotal")
+    min_cart_total: LenientDecimal = Field(default=None, alias="minCartTotal")
     start_date: datetime | str | None = Field(default=None, alias="startDate")
     end_date: datetime | str | None = Field(default=None, alias="endDate")
     in_use: bool | None = Field(default=None, alias="inUse")
@@ -261,18 +268,18 @@ class License(NetLicensingModel):
     active: bool | None = None
     number: str | None = None
     name: str | None = None
-    price: Decimal | None = None
+    price: LenientDecimal = None
     currency: str | None = None
     hidden: bool | None = None
     licensee_number: str | None = Field(default=None, alias="licenseeNumber")
     license_template_number: str | None = Field(default=None, alias="licenseTemplateNumber")
     product_module_number: str | None = Field(default=None, alias="productModuleNumber")
     start_date: datetime | str | None = Field(default=None, alias="startDate")
-    time_volume: int | None = Field(default=None, alias="timeVolume")
+    time_volume: LenientInt = Field(default=None, alias="timeVolume")
     time_volume_period: TimeVolumePeriod | str | None = Field(default=None, alias="timeVolumePeriod")
-    max_sessions: int | None = Field(default=None, alias="maxSessions")
-    quantity: int | None = None
-    used_quantity: int | None = Field(default=None, alias="usedQuantity")
+    max_sessions: LenientInt = Field(default=None, alias="maxSessions")
+    quantity: LenientInt = None
+    used_quantity: LenientInt = Field(default=None, alias="usedQuantity")
     parent_feature: str | None = Field(default=None, alias="parentFeature")
     grace_period: bool | None = Field(default=None, alias="gracePeriod")
     transaction_number: str | None = Field(default=None, alias="transactionNumber")
@@ -287,7 +294,7 @@ class Token(NetLicensingModel):
 
     active: bool | None = None
     number: str | None = None
-    expiration_time: datetime | None = Field(default=None, alias="expirationTime")
+    expiration_time: LenientDatetime = Field(default=None, alias="expirationTime")
     token_type: TokenType | str | None = Field(default=None, alias="tokenType")
     vendor_number: str | None = Field(default=None, alias="vendorNumber")
     licensee_number: str | None = Field(default=None, alias="licenseeNumber")
@@ -295,7 +302,7 @@ class Token(NetLicensingModel):
     action: str | None = None
     api_key_role: ApiKeyRole | str | None = Field(default=None, alias="apiKeyRole")
     bundle_number: str | None = Field(default=None, alias="bundleNumber")
-    bundle_price: Decimal | None = Field(default=None, alias="bundlePrice")
+    bundle_price: LenientDecimal = Field(default=None, alias="bundlePrice")
     product_number: str | None = Field(default=None, alias="productNumber")
     predefined_shopping_item: str | None = Field(default=None, alias="predefinedShoppingItem")
     success_url: str | None = Field(default=None, alias="successURL")
@@ -316,15 +323,15 @@ class Transaction(NetLicensingModel):
     number: str | None = None
     status: TransactionStatus | str | None = None
     source: TransactionSource | str | None = None
-    grand_total: Decimal | None = Field(default=None, alias="grandTotal")
-    discount: Decimal | None = None
+    grand_total: LenientDecimal = Field(default=None, alias="grandTotal")
+    discount: LenientDecimal = None
     currency: str | None = None
-    date_created: datetime | None = Field(
+    date_created: LenientDatetime = Field(
         default=None,
         alias="dateCreated",
         validation_alias=AliasChoices("dateCreated", "datecreated"),
     )
-    date_closed: datetime | None = Field(
+    date_closed: LenientDatetime = Field(
         default=None,
         alias="dateClosed",
         validation_alias=AliasChoices("dateClosed", "dateclosed"),
@@ -348,7 +355,7 @@ class Bundle(NetLicensingModel):
     active: bool | None = None
     number: str | None = None
     name: str | None = None
-    price: Decimal | None = None
+    price: LenientDecimal = None
     currency: str | None = None
     product_number: str | None = Field(default=None, alias="productNumber")
     license_template_numbers: list[str] | None = Field(default=None, alias="licenseTemplateNumbers")
@@ -398,7 +405,7 @@ class Notification(NetLicensingModel):
 class Country(NetLicensingModel):
     code: str | None = None
     name: str | None = None
-    vat_percent: Decimal | None = Field(default=None, alias="vatPercent")
+    vat_percent: LenientDecimal = Field(default=None, alias="vatPercent")
     is_eu: bool | None = Field(default=None, alias="isEu")
 
 
@@ -415,7 +422,7 @@ class ProductModuleValidation(NetLicensingModel):
 
 class ValidationResult(NetLicensingModel):
     validations: list[ProductModuleValidation] = Field(default_factory=list)
-    ttl: int | None = None
+    ttl: LenientInt = None
 
     def is_valid(self) -> bool:
         """Return true when every module validation is explicitly valid."""

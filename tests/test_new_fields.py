@@ -175,3 +175,33 @@ def test_enums():
     assert NotificationEvent.WARNING_LEVEL_CHANGED.value == "WARNING_LEVEL_CHANGED"
     assert NotificationEvent.PAYMENT_TRANSACTION_PROCESSED.value == "PAYMENT_TRANSACTION_PROCESSED"
     assert str(VatMode.NET) == "NET"
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("6.5", "6.5"), ("10", "10"), ("", None), ("null", None), ("abc", "abc")],
+)
+def test_lenient_threshold_and_price_never_raise(raw, expected):
+    from decimal import Decimal
+
+    pm = ProductModule.model_validate({"yellowThreshold": raw})
+    lic = License.model_validate({"price": raw, "timeVolume": raw, "quantity": raw})
+    if expected is None:
+        assert pm.yellow_threshold is None and lic.price is None and lic.time_volume is None
+    elif expected == "abc":
+        assert pm.yellow_threshold == "abc" and lic.price == "abc" and lic.time_volume == "abc"
+        assert pm.to_form()["yellowThreshold"] == "abc"
+        assert lic.to_form()["price"] == "abc"
+    else:
+        assert pm.yellow_threshold == Decimal(expected)
+        assert lic.price == Decimal(expected)
+        assert pm.to_form()["yellowThreshold"] == expected
+
+
+def test_lenient_valid_ints_stay_int_and_roundtrip():
+    lic = License.model_validate({"timeVolume": "30", "quantity": 7})
+    assert lic.time_volume == 30 and isinstance(lic.time_volume, int)
+    assert lic.to_form() == {"timeVolume": "30", "quantity": "7"}
+    assert License.model_validate({"timeVolume": "x1"}).time_volume == "x1"
+    assert Token.model_validate({"expirationTime": "garbage"}).expiration_time == "garbage"
+    assert Token.model_validate({"expirationTime": ""}).expiration_time is None
