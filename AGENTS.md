@@ -10,7 +10,7 @@ This document gives Claude Code everything it needs to navigate, modify, and ext
 |---|---|
 | Package name | `netlicensing-client` |
 | PyPI import name | `import netlicensing` |
-| Python requirement | `>= 3.12` (3.16 experimental) |
+| Python requirement | `>= 3.12` |
 | Runtime dependencies | `httpx >= 0.25, < 1` · `pydantic >= 2.5, < 3` |
 | Project layout | `src/` layout — library lives in `src/netlicensing/` |
 | Entry point | `src/netlicensing/__init__.py` re-exports everything public |
@@ -95,7 +95,7 @@ demo/
 ## Development Setup
 
 ```bash
-pip install -e ".[dev]"   # editable install with all dev deps (includes the [xmldsig] extra below Python 3.16)
+pip install -e ".[dev]"   # editable install with all dev deps (includes the [xmldsig] extra)
 pytest                     # run tests + coverage
 mypy                       # type-check
 python -m build            # build wheel + sdist
@@ -435,7 +435,7 @@ Always use the Python snake_case name in service method kwargs; these are transl
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `netlicensing-python-ci.yml` | push / PR to master, weekly schedule, manual | ruff (lint + format), mypy, test matrix 3.12–3.15 (3.16 allowed to fail), wheel import check, Codecov upload; scheduled live demo suite |
+| `netlicensing-python-ci.yml` | push / PR to master, weekly schedule, manual | ruff (lint + format), mypy, test matrix 3.12–3.15, wheel import check, Codecov upload; scheduled live demo suite |
 | `netlicensing-publish-pypi.yml` | release published, manual | tag/version check → test → build → PyPI via OIDC Trusted Publisher; manual runs go to TestPyPI |
 
 All workflows use `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24=true` to silence Node.js 20 deprecation warnings (remove once action versions ship native Node 24 support).

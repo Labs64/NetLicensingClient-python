@@ -40,17 +40,14 @@ dev = [
   "build>=1.2",
   "mypy>=1.8",
   "pytest>=8",
-  # 1.x calls asyncio.get_event_loop_policy(), removed in Python 3.16; 2.0 (pre-release) does not.
-  "pytest-asyncio>=0.24; python_version < '3.16'",
-  "pytest-asyncio>=2.0.0a1; python_version >= '3.16'",
+  "pytest-asyncio>=0.24",
   "pytest-cov>=5",
   "pyyaml>=6",
   "ruff>=0.12",
   "types-pyyaml>=6",
   "twine>=5",
   "lxml-stubs>=0.5",
-  # cryptography needs cffi, which does not build on Python 3.16 alphas yet: the XML-DSig tests skip there.
-  "netlicensing-client[xmldsig]; python_version < '3.16'",
+  "netlicensing-client[xmldsig]",
 ]
 # XML-DSig verification of signed validation responses (netlicensing.xmldsig).
 xmldsig = [

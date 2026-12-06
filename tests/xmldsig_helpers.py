@@ -6,7 +6,6 @@ import base64
 import hashlib
 import importlib.util
 import re
-import sys
 from pathlib import Path
 
 import pytest
@@ -24,14 +23,7 @@ ENVELOPED = DSIG + "enveloped-signature"
 HAVE_EXTRA = all(importlib.util.find_spec(name) is not None for name in ("lxml", "cryptography"))
 needs_extra = pytest.mark.skipif(
     not HAVE_EXTRA,
-    reason=(
-        "netlicensing-client[xmldsig] is not installed"
-        + (
-            " (cryptography needs cffi, which does not build on Python 3.16 alphas)"
-            if sys.version_info >= (3, 16)
-            else ""
-        )
-    ),
+    reason="netlicensing-client[xmldsig] is not installed",
 )
 
 

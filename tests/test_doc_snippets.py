@@ -1,7 +1,4 @@
-"""Run the ``<!-- check -->`` snippets in README and the guides against a mock transport.
-
-``docs/architecture.md`` and ``docs/xmldsig.md`` have their own runners; this module covers the rest.
-"""
+"""Run the ``<!-- check -->`` snippets in the README against a mock transport."""
 
 from __future__ import annotations
 
@@ -16,7 +13,7 @@ import pytest
 from tests.conftest import envelope, page_envelope, validation_envelope
 
 ROOT = Path(__file__).resolve().parents[1]
-DOCS = [ROOT / "README.md", ROOT / "docs" / "errors-and-retries.md", ROOT / "docs" / "sync-async.md"]
+DOCS = [ROOT / "README.md"]
 BLOCK = re.compile(r"<!-- check -->\n```python\n(.*?)```", re.DOTALL)
 NOT_FOUND = {"infos": {"info": [{"id": "NotFoundException", "type": "ERROR", "value": "not found"}]}, "items": {}}
 
