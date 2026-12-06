@@ -29,18 +29,40 @@ class NetLicensingHTTPError(NetLicensingError):
         method: str | None = None,
         url: str | None = None,
         request_id: str | None = None,
+        error_id: str | None = None,
+        infos: list[dict[str, str | None]] | None = None,
     ) -> None:
         self.status_code = status_code
         self.payload = payload
         self.method = method
         self.url = url
         self.request_id = request_id
+        #: ``id`` of the first ERROR info in the envelope (e.g. ``NotFoundException``).
+        self.error_id = error_id
+        #: ``{"id", "value"}`` for every ERROR info in the envelope.
+        self.infos: list[dict[str, str | None]] = infos or []
         prefix = f"HTTP {status_code}: " if status_code is not None else ""
         super().__init__(f"{prefix}{message}")
 
 
 class NetLicensingAuthError(NetLicensingHTTPError):
     """Raised for authentication or authorization failures."""
+
+
+class NetLicensingNotFoundError(NetLicensingHTTPError):
+    """Raised when the API reports ``NotFoundException`` (the spec returns 400 for a missing entity)."""
+
+
+class NetLicensingPaymentRequiredError(NetLicensingHTTPError):
+    """Raised for HTTP 402."""
+
+
+class NetLicensingRateLimitError(NetLicensingHTTPError):
+    """Raised for HTTP 429; ``retry_after`` is the parsed ``Retry-After`` in seconds, if any."""
+
+    def __init__(self, message: str, *, retry_after: float | None = None, **kwargs: Any) -> None:
+        super().__init__(message, **kwargs)
+        self.retry_after = retry_after
 
 
 class NetLicensingValidationError(NetLicensingError):

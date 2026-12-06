@@ -8,11 +8,15 @@ from typing import Any
 
 import httpx
 
+from netlicensing._core import parse_retry_after
 from netlicensing.config import NetLicensingConfig
 from netlicensing.exceptions import (
     NetLicensingAuthError,
     NetLicensingHTTPError,
     NetLicensingNetworkError,
+    NetLicensingNotFoundError,
+    NetLicensingPaymentRequiredError,
+    NetLicensingRateLimitError,
     NetLicensingTimeoutError,
 )
 from netlicensing.models import Licensee, ValidationResult
@@ -196,31 +200,42 @@ class NetLicensingClient:
     def _handle_response(self, response: httpx.Response, *, expected_status: set[int]) -> Any:
         payload = self._parse_payload(response)
         request_id = response.headers.get("X-Request-Id") or response.headers.get("X-Correlation-Id")
-        if response.status_code not in expected_status:
-            message = response_message(payload, response.text or response.reason_phrase)
-            error_cls = NetLicensingAuthError if response.status_code in {401, 403} else NetLicensingHTTPError
-            raise error_cls(
-                message,
-                status_code=response.status_code,
-                payload=payload,
-                method=response.request.method,
-                url=str(response.request.url),
-                request_id=request_id,
-            )
+        errors = []
         if isinstance(payload, Mapping):
-            envelope = NetLicensingResponse.from_payload(payload)
-            errors = envelope.error_infos()
-            if errors:
-                message = "; ".join(info.value or "NetLicensing API error" for info in errors)
-                raise NetLicensingHTTPError(
-                    message,
-                    status_code=response.status_code,
-                    payload=payload,
-                    method=response.request.method,
-                    url=str(response.request.url),
-                    request_id=request_id,
-                )
-        return payload
+            errors = NetLicensingResponse.from_payload(payload).error_infos()
+        failed = response.status_code not in expected_status
+        if not failed and not errors:
+            return payload
+        if failed:
+            message = response_message(payload, response.text or response.reason_phrase)
+        else:
+            message = "; ".join(info.value or "NetLicensing API error" for info in errors)
+        error_id = errors[0].id if errors else None
+        status = response.status_code
+        extra: dict[str, Any] = {}
+        error_cls: type[NetLicensingHTTPError]
+        if error_id == "NotFoundException":
+            error_cls = NetLicensingNotFoundError
+        elif failed and status in {401, 403}:
+            error_cls = NetLicensingAuthError
+        elif status == 402:
+            error_cls = NetLicensingPaymentRequiredError
+        elif status == 429:
+            error_cls = NetLicensingRateLimitError
+            extra["retry_after"] = parse_retry_after(response.headers.get("Retry-After"))
+        else:
+            error_cls = NetLicensingHTTPError
+        raise error_cls(
+            message,
+            status_code=status,
+            payload=payload,
+            method=response.request.method,
+            url=str(response.request.url),
+            request_id=request_id,
+            error_id=error_id,
+            infos=[{"id": info.id, "value": info.value} for info in errors],
+            **extra,
+        )
 
     def _parse_payload(self, response: httpx.Response) -> Any:
         if response.status_code == 204 or not response.content:

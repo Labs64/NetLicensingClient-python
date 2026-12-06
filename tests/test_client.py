@@ -1,11 +1,18 @@
 from __future__ import annotations
 
 import base64
+from typing import Any
 
 import httpx
 import pytest
 
-from netlicensing import NetLicensingAuthError, NetLicensingClient, NetLicensingNetworkError, NetLicensingTimeoutError
+from netlicensing import (
+    NetLicensingAuthError,
+    NetLicensingClient,
+    NetLicensingHTTPError,
+    NetLicensingNetworkError,
+    NetLicensingTimeoutError,
+)
 from netlicensing.config import NetLicensingConfig
 from tests.conftest import envelope, validation_envelope
 
@@ -199,3 +206,59 @@ def test_config_env_numeric_overrides(monkeypatch):
     assert config.timeout == 60.0
     assert config.retries == 5
     assert config.retry_backoff == 1.5
+
+
+# --- Task 5: spec-accurate errors -------------------------------------------------
+
+
+def _error_body(info_id: str, value: str = "boom") -> dict[str, Any]:
+    return {"infos": {"info": [{"id": info_id, "type": "ERROR", "value": value}]}}
+
+
+def test_400_not_found_info_maps_to_not_found_error(make_client):
+    from netlicensing import NetLicensingNotFoundError
+
+    client = make_client(lambda r: httpx.Response(400, json=_error_body("NotFoundException", "gone"), request=r))
+    with pytest.raises(NetLicensingNotFoundError) as exc_info:
+        client.products.get("P-1")
+    assert exc_info.value.error_id == "NotFoundException"
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.infos == [{"id": "NotFoundException", "value": "gone"}]
+
+
+def test_400_other_error_id_stays_plain_http_error(make_client):
+    from netlicensing import NetLicensingNotFoundError
+
+    client = make_client(lambda r: httpx.Response(400, json=_error_body("MalformedRequestException"), request=r))
+    with pytest.raises(NetLicensingHTTPError) as exc_info:
+        client.products.get("P-1")
+    assert not isinstance(exc_info.value, NetLicensingNotFoundError)
+    assert exc_info.value.error_id == "MalformedRequestException"
+
+
+def test_plain_404_is_not_not_found(make_client):
+    from netlicensing import NetLicensingNotFoundError
+
+    client = make_client(lambda r: httpx.Response(404, text="nope", request=r))
+    with pytest.raises(NetLicensingHTTPError) as exc_info:
+        client.products.get("P-1")
+    assert not isinstance(exc_info.value, NetLicensingNotFoundError)
+    assert exc_info.value.error_id is None
+    assert exc_info.value.infos == []
+
+
+def test_402_maps_to_payment_required(make_client):
+    from netlicensing import NetLicensingPaymentRequiredError
+
+    client = make_client(lambda r: httpx.Response(402, json=_error_body("PaymentRequired"), request=r))
+    with pytest.raises(NetLicensingPaymentRequiredError):
+        client.products.get("P-1")
+
+
+def test_2xx_envelope_with_not_found_maps_to_not_found(make_client):
+    from netlicensing import NetLicensingNotFoundError
+
+    client = make_client(lambda r: httpx.Response(200, json=_error_body("NotFoundException"), request=r))
+    with pytest.raises(NetLicensingNotFoundError) as exc_info:
+        client.products.get("P-1")
+    assert exc_info.value.error_id == "NotFoundException"
