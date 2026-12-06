@@ -3,7 +3,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from netlicensing import ApiKeyRole, LicenseType, TokenType
+from netlicensing import ApiKeyRole, LicenseType, NetLicensingHTTPError, TokenType
 from tests.conftest import envelope, form_body, page_envelope, validation_envelope
 
 
@@ -595,3 +595,55 @@ def test_iterate_yields_all_items(make_client):
     client = make_client(handler)
     numbers = [p.number for p in client.products.iterate()]
     assert numbers == ["P-1", "P-2", "P-3"]
+
+
+# ---------------------------------------------------------------------------
+# Task 4: missing endpoints
+# ---------------------------------------------------------------------------
+
+
+def test_resolve_discount_posts_cart_total(make_client, requests_seen):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json=envelope("LicenseTemplate", {"number": "LT-1", "promoCode": "SAVE 10"}), request=request
+        )
+
+    client = make_client(handler)
+    template = client.products.resolve_discount("P-1", "SAVE 10", cart_total="49.90")
+    assert template.number == "LT-1"
+    req = requests_seen[0]
+    assert req.method == "POST"
+    assert req.url.raw_path == b"/core/v2/rest/product/P-1/discount/SAVE%2010/resolve"
+    assert form_body(req) == {"cartTotal": "49.90"}
+
+
+def test_resolve_discount_decimal_and_no_cart_total(make_client, requests_seen):
+    from decimal import Decimal
+
+    client = make_client(lambda r: httpx.Response(200, json=envelope("LicenseTemplate", {"number": "LT-1"}), request=r))
+    client.products.resolve_discount("P-1", "X", cart_total=Decimal("1E+2"))
+    client.products.resolve_discount("P-1", "X")
+    assert form_body(requests_seen[0]) == {"cartTotal": "100"}
+    assert requests_seen[1].content == b""
+
+
+def test_send_order_confirmation_204_and_not_retried(make_client, requests_seen):
+    client = make_client(lambda r: httpx.Response(204, request=r))
+    assert client.transactions.send_order_confirmation("T 1") is None
+    assert requests_seen[0].method == "GET"
+    assert requests_seen[0].url.raw_path == b"/core/v2/rest/transaction/T%201/sendorderconfirmation"
+
+    requests_seen.clear()
+    failing = make_client(lambda r: httpx.Response(503, request=r))
+    with pytest.raises(NetLicensingHTTPError):
+        failing.transactions.send_order_confirmation("T-1")
+    assert len(requests_seen) == 1
+
+
+def test_list_currencies(make_client, requests_seen):
+    client = make_client(
+        lambda r: httpx.Response(200, json=page_envelope("Currency", [{"name": "EUR"}, {"name": "USD"}]), request=r)
+    )
+    assert client.utility.list_currencies() == ["EUR", "USD"]
+    assert requests_seen[0].method == "GET"
+    assert requests_seen[0].url.path.endswith("/utility/currencies")

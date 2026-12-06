@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from decimal import Decimal
 from typing import Any
 
-from netlicensing.models import LicenseeSecretMode, Product, ProductDiscount, VatMode
+from netlicensing.models import LicenseeSecretMode, LicenseTemplate, Product, ProductDiscount, VatMode
+from netlicensing.models.response import model_from_response
 from netlicensing.services.base import ResourceService
+from netlicensing.services.helpers import quote_segment
 
 
 def _discounts(discount: Sequence[ProductDiscount | str] | None) -> list[str] | None:
@@ -84,3 +87,18 @@ class ProductService(ResourceService[Product]):
             discount=_discounts(discount),
             **custom_properties,
         )
+
+    def resolve_discount(
+        self, product_number: str, promo_code: str, *, cart_total: Decimal | str | None = None
+    ) -> LicenseTemplate:
+        """Resolve a promo code to its discount license template."""
+
+        data: dict[str, str] | None = None
+        if cart_total is not None:
+            data = {"cartTotal": format(cart_total, "f") if isinstance(cart_total, Decimal) else str(cart_total)}
+        payload = self.client._request(
+            "POST",
+            f"{self.endpoint}/{quote_segment(product_number)}/discount/{quote_segment(promo_code)}/resolve",
+            data=data,
+        )
+        return model_from_response(payload, model=LicenseTemplate, item_type="LicenseTemplate")

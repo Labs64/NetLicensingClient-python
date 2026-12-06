@@ -25,6 +25,10 @@ class UtilityService:
         payload = self.client._request("GET", "utility/licensingModels")
         return self._reference_values(payload, "LicensingModelProperties")
 
+    def list_currencies(self) -> list[str]:
+        payload = self.client._request("GET", "utility/currencies")
+        return self._reference_values(payload, "Currency")
+
     @staticmethod
     def _reference_values(payload, item_type: str) -> list[str]:  # type: ignore[no-untyped-def]
         response = NetLicensingResponse.from_payload(payload)

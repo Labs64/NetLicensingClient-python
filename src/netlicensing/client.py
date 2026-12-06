@@ -137,8 +137,12 @@ class NetLicensingClient:
         json: Any = None,
         headers: Mapping[str, str] | None = None,
         expected_status: set[int] | None = None,
+        retry: bool = True,
     ) -> Any:
-        """Low-level request helper used by services."""
+        """Low-level request helper used by services.
+
+        ``retry=False`` makes exactly one attempt (for side-effecting calls).
+        """
 
         expected_status = expected_status or set(range(200, 300))
         method = method.upper()
@@ -146,7 +150,7 @@ class NetLicensingClient:
         request_headers = dict(headers or {})
         if data is not None:
             request_headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
-        attempts = max(self.config.retries, 0) + 1
+        attempts = (max(self.config.retries, 0) + 1) if retry else 1
 
         last_error: Exception | None = None
         for attempt in range(attempts):
@@ -217,9 +221,11 @@ class NetLicensingClient:
     def _parse_payload(self, response: httpx.Response) -> Any:
         if response.status_code == 204 or not response.content:
             return None
-        content_type = response.headers.get("Content-Type", "")
-        if "json" in content_type.lower():
+        content_type = response.headers.get("Content-Type", "").lower()
+        if "json" in content_type:
             return response.json()
+        if content_type.startswith("text/html") and response.is_success:
+            return response.text
         try:
             return response.json()
         except ValueError:
