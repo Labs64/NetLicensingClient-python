@@ -1,0 +1,183 @@
+"""Opt-in live suite against the public demo vendor (``NETLICENSING_LIVE_DEMO=1``); see docs/testing.md."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+
+from netlicensing import (
+    ApiKeyRole,
+    AsyncNetLicensingClient,
+    LicenseType,
+    LicensingModel,
+    NetLicensingClient,
+    NetLicensingHTTPError,
+    NetLicensingNotFoundError,
+    TimeVolumePeriod,
+)
+from tests.live.conftest import PREFIX_ROOT, CleanupRegistry, find_strays, make_live_client
+
+pytestmark = pytest.mark.integration
+
+
+def test_temporary_api_key_roundtrip(live_client: NetLicensingClient, cleanup_registry: CleanupRegistry) -> None:
+    token = live_client.tokens.create_api_key_token(api_key_role=ApiKeyRole.ANALYTICS)
+    assert token.number
+    cleanup_registry.register("tokens", token.number, force_cascade=False)
+    with NetLicensingClient(api_key=token.number, base_url=live_client.config.base_url, retries=1) as api_client:
+        assert api_client.products.list().items is not None
+
+
+def test_end_to_end_sync(live_client: NetLicensingClient, cleanup_registry: CleanupRegistry) -> None:
+    reg, c = cleanup_registry, live_client
+    product_number = reg.register("products", reg.number("P"))
+    product = c.products.create(number=product_number, name="Live product", active=True)
+    assert product.number == product_number
+
+    module_number = reg.register("product_modules", reg.number("M"))
+    module = c.product_modules.create(
+        product_number=product_number,
+        number=module_number,
+        name="Live module",
+        licensing_model=LicensingModel.TRY_AND_BUY,
+        active=True,
+    )
+    assert module.product_number == product_number
+
+    template_number = reg.register("license_templates", reg.number("T"))
+    template = c.license_templates.create(
+        product_module_number=module_number,
+        number=template_number,
+        name="Live template",
+        license_type=LicenseType.FEATURE,
+        price=Decimal("0"),
+        currency="EUR",
+        active=True,
+    )
+    assert template.product_module_number == module_number
+
+    licensee_number = reg.register("licensees", reg.number("L"))
+    licensee = c.licensees.create(product_number=product_number, number=licensee_number, name="Live licensee")
+    assert licensee.number == licensee_number
+
+    license_number = reg.register("licenses", reg.number("LIC"))
+    created = c.licenses.create(
+        licensee_number=licensee_number, license_template_number=template_number, number=license_number, active=True
+    )
+    assert created.number == license_number
+
+    result = c.licensees.validate(licensee_number, product_number=product_number)
+    validation = result.by_product_module(module_number)
+    assert validation is not None
+    assert validation.valid is True
+    assert validation.licensing_model == LicensingModel.TRY_AND_BUY
+
+    # get / list / iterate with filters
+    assert c.products.get(product_number).name == "Live product"
+    listed = c.licensees.list({"productNumber": product_number})
+    assert [item.number for item in listed.items] == [licensee_number]
+    assert [item.number for item in c.licenses.iterate({"licenseeNumber": licensee_number})] == [license_number]
+    assert template_number in {t.number for t in c.license_templates.iterate()}
+
+    # update
+    updated = c.products.update(product_number, name="Live product (updated)")
+    assert updated.name == "Live product (updated)"
+    assert c.products.get(product_number).name == "Live product (updated)"
+
+    # utility lists
+    assert c.utility.list_countries().items
+    assert "FEATURE" in c.utility.list_license_types()
+    assert "TryAndBuy" in c.utility.list_licensing_models()
+    assert "EUR" in c.utility.list_currencies()
+
+    # reporting: the demo vendor's behavior is recorded in docs/spec-coverage.md (LIVE-n), not asserted
+    try:
+        chart = c.reporting.get("requests-day")
+        print(f"LIVE-REPORTING requests-day ok: {type(chart).__name__}")
+    except NetLicensingHTTPError as exc:
+        print(f"LIVE-REPORTING requests-day HTTP {exc.status_code} error_id={exc.error_id}")
+
+    # shop token
+    shop = c.tokens.create_shop_token(
+        licensee_number,
+        success_url="https://example.com/ok",
+        cancel_url="https://example.com/cancel",
+    )
+    assert shop.number
+    reg.register("tokens", shop.number, force_cascade=False)
+    assert shop.shop_url
+
+    # delete + not found
+    c.licenses.delete(license_number)
+    with pytest.raises(NetLicensingNotFoundError):
+        c.licenses.get(license_number)
+
+
+async def test_end_to_end_async(live_async_client: AsyncNetLicensingClient, cleanup_registry: CleanupRegistry) -> None:
+    reg, c = cleanup_registry, live_async_client
+    product_number = reg.register("products", reg.number("AP"))
+    await c.products.create(number=product_number, name="Live async product", active=True)
+    module_number = reg.register("product_modules", reg.number("AM"))
+    await c.product_modules.create(
+        product_number=product_number,
+        number=module_number,
+        name="Live async module",
+        licensing_model=LicensingModel.SUBSCRIPTION,
+        active=True,
+    )
+    template_number = reg.register("license_templates", reg.number("AT"))
+    await c.license_templates.create(
+        product_module_number=module_number,
+        number=template_number,
+        name="Live async template",
+        license_type=LicenseType.TIMEVOLUME,
+        time_volume=30,
+        time_volume_period=TimeVolumePeriod.DAY,
+        price=Decimal("0"),
+        currency="EUR",
+        active=True,
+    )
+    licensee_number = reg.register("licensees", reg.number("AL"))
+    await c.licensees.create(product_number=product_number, number=licensee_number, name="Live async licensee")
+    license_number = reg.register("licenses", reg.number("ALIC"))
+    await c.licenses.create(
+        licensee_number=licensee_number, license_template_number=template_number, number=license_number, active=True
+    )
+
+    result = await c.licensees.validate(licensee_number, product_number=product_number)
+    validation = result.by_product_module(module_number)
+    assert validation is not None
+    assert validation.valid is True
+    assert validation.licensing_model == LicensingModel.SUBSCRIPTION
+
+    page = await c.licensees.list({"productNumber": product_number})
+    assert [item.number for item in page.items] == [licensee_number]
+    assert [item.number async for item in c.licenses.iterate({"licenseeNumber": licensee_number})] == [license_number]
+    updated = await c.licensees.update(licensee_number, name="Renamed")
+    assert updated.name == "Renamed"
+
+    assert (await c.utility.list_countries()).items
+    assert "TIMEVOLUME" in await c.utility.list_license_types()
+    assert "Subscription" in await c.utility.list_licensing_models()
+    assert "EUR" in await c.utility.list_currencies()
+    try:
+        await c.reporting.get("requests-day")
+        print("LIVE-REPORTING async requests-day ok")
+    except NetLicensingHTTPError as exc:
+        print(f"LIVE-REPORTING async requests-day HTTP {exc.status_code} error_id={exc.error_id}")
+
+    shop = await c.tokens.create_shop_token(
+        licensee_number, success_url="https://example.com/ok", cancel_url="https://example.com/cancel"
+    )
+    assert shop.number
+    reg.register("tokens", shop.number, force_cascade=False)
+
+
+def test_cleanup_leaves_no_strays(live_prefix: str) -> None:
+    """Runs last in the module: every earlier test's registry has deleted its entities by now."""
+
+    assert live_prefix.startswith(PREFIX_ROOT)
+    with make_live_client() as client:
+        strays = find_strays(client)
+    assert not strays, f"PYTEST- entities left on the demo account: {strays}"

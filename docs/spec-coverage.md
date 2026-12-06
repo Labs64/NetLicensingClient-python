@@ -281,3 +281,39 @@ Cause for several items: models use `extra="allow"` and `to_form()` serializes `
 ### PARSE
 
 - [x] PARSE-1 `_cast_value` converts string property values `"true"`, `"false"`, `"null"` to bool/None for every field regardless of target type (response.py), but the spec says all values are strings (yaml:12-14) [spec]. A product named `true` (or number `null`) fails pydantic validation for a `str` field; probe `Product(number="true")` raises ValidationError [code]. Fix: cast only for fields typed bool/None, or do the coercion via the pydantic model instead of globally.
+
+### Confirmed live (demo:demo)
+
+Verified on 2026-12-06 against `https://go.netlicensing.io/core/v2/rest` with the vendor account `demo:demo`
+(`tests/live/`, sync and async, two consecutive green runs, no `PYTEST-` strays afterwards).
+
+Confirmed: create/get/list/iterate/update/delete for product, productmodule, licensetemplate, licensee and license
+(license created from a template; TryAndBuy/FEATURE and Subscription/TIMEVOLUME flows); `licensees.validate` returns
+a `ProductModuleValidation` for the module with `valid=true` and the expected `licensingModel`; `list` with
+`{"productNumber": ...}` / `{"licenseeNumber": ...}` filters; `forceCascade=true` delete of product, module, template,
+licensee, license; get of a deleted license raises `NetLicensingNotFoundError`; `utility/countries`, `licenseTypes`,
+`licensingModels`, `currencies`; `reporting/requests-day` (200, parsed as `Chart`); shop token creation (returns
+`shopURL`) and APIKEY token creation + use + delete; token delete.
+
+Not verified live: bundles, notifications, payment methods, transactions (and `sendorderconfirmation`), `transfer`,
+`obtain`, `renderPricingTable`, `reporting/licenses-revenue-day` and `revenue-license-type`, offline/signed
+validation (`verify_signature`), `products.resolve_discount` (see LIVE-2), multi-page iteration (the demo account
+has too few items), the 429/`Retry-After` path, and DELETE of a licensetemplate/product with children without
+`forceCascade`.
+
+### LIVE findings
+
+- [ ] LIVE-1 Write throttling: after roughly five live runs in a few minutes (about 40 writes each) every `POST` and
+  `DELETE` returned `403` with an HTML body (`<html><head><title>403 Forbidden</title>...`, `server: awselb/2.0`,
+  `content-type: text/html`) while `GET` kept returning 200. The block lifted by itself after about 10 minutes. Spec:
+  403 is a JSON `Forbidden` envelope for a role problem (yaml `Forbidden` response), and 429 + `Retry-After` is the
+  documented throttle signal [spec]. The client maps the HTML 403 to `NetLicensingAuthError`, which misleads. Not a
+  test defect; the suite keeps its write count low. Evidence: `curl -i -u demo:demo -X POST -d number=PYTEST-x
+  -d name=x .../product` -> `HTTP/2 403`, `server: awselb/2.0`.
+- [ ] LIVE-2 `resolveProductDiscount`: spec returns the LicenseTemplate matching the promo code (yaml:192-222). With a
+  product (`discount=100;EUR;10`), a module and a license template (`promoCode=PYPROMO`, `discountType=PERCENT`,
+  `discountAmount=10`) all active, `POST /product/{p}/discount/PYPROMO/resolve` (with and without `cartTotal`, also
+  lower-case code) answered `400` with an `ERROR` info "Requested discount does not exist." (id `NotFoundException`,
+  mapped to `NetLicensingNotFoundError`). The client request matches the spec; the preconditions for a resolvable
+  discount are not documented, so this stays unverified. Not covered by a live test.
+- [x] LIVE-3 `reporting/requests-day` works for the demo vendor without parameters: 200, one `Chart` item (no 400/403).
