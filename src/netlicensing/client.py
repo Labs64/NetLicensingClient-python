@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import time
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, TypeVar
 
 import httpx
 
 from netlicensing._core import (
+    Call,
+    RequestSpec,
     RetryPolicy,
     build_auth,
     build_default_headers,
@@ -29,6 +31,7 @@ except Exception:  # pragma: no cover
     _CLIENT_VERSION = "0.1.0"  # pragma: no cover
 
 JsonObject = Mapping[str, Any]
+T = TypeVar("T")
 
 
 class NetLicensingClient:
@@ -142,18 +145,28 @@ class NetLicensingClient:
         ``retry=False`` makes exactly one attempt (for side-effecting calls).
         """
 
-        spec = build_request(
-            method,
-            path,
-            params=params,
-            data=data,
-            json=json,
-            headers=headers,
-            expected_status=expected_status,
-            retry=retry,
+        return self._send(
+            build_request(
+                method,
+                path,
+                params=params,
+                data=data,
+                json=json,
+                headers=headers,
+                expected_status=expected_status,
+                retry=retry,
+            )
         )
-        policy = RetryPolicy.from_config(self.config, retry=spec.retry)
 
+    def _execute(self, call: Call[T]) -> T:
+        """Run a service :class:`~netlicensing._core.Call` and parse its payload."""
+
+        return call.parse(self._send(call.request))
+
+    def _send(self, spec: RequestSpec) -> Any:
+        """Send ``spec`` with retries per :func:`netlicensing._core.next_action`; return the checked payload."""
+
+        policy = RetryPolicy.from_config(self.config, retry=spec.retry)
         for attempt in range(max(policy.retries, 0) + 1):
             try:
                 response = self._http.request(

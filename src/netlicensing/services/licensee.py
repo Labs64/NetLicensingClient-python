@@ -5,22 +5,25 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from netlicensing._core import Call, make_call
 from netlicensing.models import Licensee, ValidationParameters, ValidationResult
 from netlicensing.models.response import validation_from_response
-from netlicensing.services.base import ResourceService
-from netlicensing.services.helpers import merge_payload, quote_segment
+from netlicensing.services._dispatch import sync_method
+from netlicensing.services.base import ResourceCalls, ResourceService, _true
+from netlicensing.services.helpers import merge_payload
 
 
-class LicenseeService(ResourceService[Licensee]):
-    """CRUD, validation, and transfer operations for licensees."""
+class LicenseeCalls(ResourceCalls[Licensee]):
+    """Shared request building for licensees."""
 
     endpoint = "licensee"
     item_type = "Licensee"
     model = Licensee
     supports_force_cascade = True
 
-    def create(
+    def _prepare_create(
         self,
+        /,
         licensee: Licensee | dict[str, Any] | None = None,
         *,
         product_number: str | None = None,
@@ -28,8 +31,8 @@ class LicenseeService(ResourceService[Licensee]):
         active: bool | None = None,
         name: str | None = None,
         **custom_properties: Any,
-    ) -> Licensee:
-        return self._create_resource(
+    ) -> Call[Licensee]:
+        return self._prepare_create_resource(
             licensee,
             productNumber=product_number,
             number=number,
@@ -38,8 +41,9 @@ class LicenseeService(ResourceService[Licensee]):
             **custom_properties,
         )
 
-    def update(
+    def _prepare_update(
         self,
+        /,
         number: str,
         licensee: Licensee | dict[str, Any] | None = None,
         *,
@@ -47,8 +51,8 @@ class LicenseeService(ResourceService[Licensee]):
         name: str | None = None,
         marked_for_transfer: bool | None = None,
         **custom_properties: Any,
-    ) -> Licensee:
-        return self._update_resource(
+    ) -> Call[Licensee]:
+        return self._prepare_update_resource(
             number,
             licensee,
             active=active,
@@ -57,8 +61,9 @@ class LicenseeService(ResourceService[Licensee]):
             **custom_properties,
         )
 
-    def validate(
+    def _prepare_validate(
         self,
+        /,
         number: str,
         parameters: ValidationParameters | Mapping[str, Any] | None = None,
         *,
@@ -68,7 +73,7 @@ class LicenseeService(ResourceService[Licensee]):
         dry_run: bool | None = None,
         product_module_parameters: dict[str, dict[str, Any] | None] | None = None,
         **extra_parameters: Any,
-    ) -> ValidationResult:
+    ) -> Call[ValidationResult]:
         validation_parameters = parameters
         if not isinstance(validation_parameters, ValidationParameters):
             validation_parameters = ValidationParameters.model_validate(parameters or {})
@@ -82,13 +87,21 @@ class LicenseeService(ResourceService[Licensee]):
             dryRun=dry_run,
             **extra_parameters,
         )
-        payload = self.client._request("POST", f"{self.endpoint}/{quote_segment(number)}/validate", data=data)
-        return validation_from_response(payload)
+        return make_call(validation_from_response, "POST", self._item_path(number, "validate"), data=data)
 
-    def transfer(self, number: str, source_licensee_number: str) -> bool:
-        self.client._request(
+    def _prepare_transfer(self, /, number: str, source_licensee_number: str) -> Call[bool]:
+        return make_call(
+            _true,
             "POST",
-            f"{self.endpoint}/{quote_segment(number)}/transfer",
+            self._item_path(number, "transfer"),
             data={"sourceLicenseeNumber": source_licensee_number},
         )
-        return True
+
+
+class LicenseeService(LicenseeCalls, ResourceService[Licensee]):
+    """CRUD, validation, and transfer operations for licensees."""
+
+    create = sync_method(LicenseeCalls._prepare_create)
+    update = sync_method(LicenseeCalls._prepare_update)
+    validate = sync_method(LicenseeCalls._prepare_validate)
+    transfer = sync_method(LicenseeCalls._prepare_transfer)

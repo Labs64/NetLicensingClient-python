@@ -250,3 +250,22 @@ def test_delay_never_non_finite():
     assert p.delay(0, math.nan) == 0.5
     assert RetryPolicy(2, 0.5, 10.0).delay(0, 99.0) == 10.0
     assert math.isfinite(p.delay(0, 3.0))
+
+
+@pytest.mark.parametrize("attempt", [31, 1023, 1024, 1999, 10**6])
+def test_backoff_bounded_for_huge_attempt_numbers(attempt):
+    policy = RetryPolicy(retries=2000, backoff=0.25, max_retry_after=60.0)
+    delay = policy.delay(attempt)
+    assert math.isfinite(delay)
+    assert delay == 60.0  # capped at max(max_retry_after, backoff)
+
+
+def test_backoff_cap_is_backoff_when_it_exceeds_max_retry_after():
+    policy = RetryPolicy(retries=2000, backoff=5.0, max_retry_after=1.0)
+    assert policy.delay(0) == 5.0
+    assert policy.delay(2000) == 5.0
+
+
+def test_backoff_exponent_capped_even_with_infinite_cap():
+    policy = RetryPolicy(retries=2000, backoff=0.5, max_retry_after=math.inf)
+    assert policy.delay(5000) == 0.5 * 2**30

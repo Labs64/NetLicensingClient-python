@@ -5,20 +5,23 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from netlicensing._core import Call
 from netlicensing.models import License, TimeVolumePeriod
-from netlicensing.services.base import ResourceService
+from netlicensing.services._dispatch import sync_method
+from netlicensing.services.base import ResourceCalls, ResourceService
 
 
-class LicenseService(ResourceService[License]):
-    """CRUD operations for licenses."""
+class LicenseCalls(ResourceCalls[License]):
+    """Shared request building for licenses."""
 
     endpoint = "license"
     item_type = "License"
     model = License
     supports_force_cascade = True
 
-    def create(
+    def _prepare_create(
         self,
+        /,
         license: License | dict[str, Any] | None = None,
         *,
         licensee_number: str | None = None,
@@ -37,8 +40,8 @@ class LicenseService(ResourceService[License]):
         parent_feature: str | None = None,
         grace_period: bool | None = None,
         **custom_properties: Any,
-    ) -> License:
-        return self._create_resource(
+    ) -> Call[License]:
+        return self._prepare_create_resource(
             license,
             licenseeNumber=licensee_number,
             licenseTemplateNumber=license_template_number,
@@ -58,8 +61,9 @@ class LicenseService(ResourceService[License]):
             **custom_properties,
         )
 
-    def update(
+    def _prepare_update(
         self,
+        /,
         number: str,
         license: License | dict[str, Any] | None = None,
         *,
@@ -76,8 +80,8 @@ class LicenseService(ResourceService[License]):
         parent_feature: str | None = None,
         grace_period: bool | None = None,
         **custom_properties: Any,
-    ) -> License:
-        return self._update_resource(
+    ) -> Call[License]:
+        return self._prepare_update_resource(
             number,
             license,
             transactionNumber=transaction_number,
@@ -94,3 +98,10 @@ class LicenseService(ResourceService[License]):
             gracePeriod=grace_period,
             **custom_properties,
         )
+
+
+class LicenseService(LicenseCalls, ResourceService[License]):
+    """CRUD operations for licenses."""
+
+    create = sync_method(LicenseCalls._prepare_create)
+    update = sync_method(LicenseCalls._prepare_update)

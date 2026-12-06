@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 import httpx
 
@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
 RETRYABLE_STATUS = frozenset({408, 429, 500, 502, 503, 504})
 IDEMPOTENT_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+_MAX_BACKOFF_EXPONENT = 30
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +68,12 @@ class RetryPolicy:
             capped = min(retry_after, self.max_retry_after)
             if math.isfinite(capped) and capped >= 0:
                 return capped
-        return self.backoff * (2**attempt) if self.backoff > 0 else 0.0
+        if not (self.backoff > 0 and math.isfinite(self.backoff)):
+            return 0.0
+        # Bounded exponential backoff: the exponent is capped so 2**n cannot overflow a float, and
+        # the result never exceeds max(max_retry_after, backoff), so it is always finite.
+        exponential = self.backoff * 2.0 ** min(max(attempt, 0), _MAX_BACKOFF_EXPONENT)
+        return min(exponential, max(self.max_retry_after, self.backoff))
 
 
 def parse_retry_after(value: str | None, *, now: datetime | None = None) -> float | None:
@@ -141,6 +147,43 @@ def build_request(
         headers=request_headers,
         expected_status=frozenset(expected_status) if expected_status else _SUCCESS_STATUS,
         retry=retry,
+    )
+
+
+T = TypeVar("T")
+
+
+@dataclass(frozen=True, slots=True)
+class Call(Generic[T]):
+    """One API operation, fully described without I/O: the request to send and how to parse its payload.
+
+    Services build a ``Call`` once; the sync client runs it with ``client._execute(call)`` and the async
+    client with ``await client._execute(call)``. ``parse`` receives the payload returned by
+    :func:`check_response` (already checked for errors).
+    """
+
+    request: RequestSpec
+    parse: Callable[[Any], T]
+
+
+def make_call(
+    parse: Callable[[Any], T],
+    method: str,
+    path: str,
+    *,
+    params: Mapping[str, Any] | None = None,
+    data: Mapping[str, Any] | None = None,
+    headers: Mapping[str, str] | None = None,
+    expected_status: set[int] | frozenset[int] | None = None,
+    retry: bool = True,
+) -> Call[T]:
+    """Build a :class:`Call` from the same arguments as :func:`build_request` plus a result parser."""
+
+    return Call(
+        build_request(
+            method, path, params=params, data=data, headers=headers, expected_status=expected_status, retry=retry
+        ),
+        parse,
     )
 
 

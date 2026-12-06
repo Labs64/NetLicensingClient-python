@@ -6,20 +6,23 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from netlicensing._core import Call
 from netlicensing.models import DiscountType, LicenseTemplate, LicenseType, TimeVolumePeriod
-from netlicensing.services.base import ResourceService
+from netlicensing.services._dispatch import sync_method
+from netlicensing.services.base import ResourceCalls, ResourceService
 
 
-class LicenseTemplateService(ResourceService[LicenseTemplate]):
-    """CRUD operations for license templates."""
+class LicenseTemplateCalls(ResourceCalls[LicenseTemplate]):
+    """Shared request building for license templates."""
 
     endpoint = "licensetemplate"
     item_type = "LicenseTemplate"
     model = LicenseTemplate
     supports_force_cascade = True
 
-    def create(
+    def _prepare_create(
         self,
+        /,
         license_template: LicenseTemplate | dict[str, Any] | None = None,
         *,
         product_module_number: str | None = None,
@@ -42,8 +45,8 @@ class LicenseTemplateService(ResourceService[LicenseTemplate]):
         start_date: datetime | str | None = None,
         end_date: datetime | str | None = None,
         **custom_properties: Any,
-    ) -> LicenseTemplate:
-        return self._create_resource(
+    ) -> Call[LicenseTemplate]:
+        return self._prepare_create_resource(
             license_template,
             productModuleNumber=product_module_number,
             number=number,
@@ -67,8 +70,9 @@ class LicenseTemplateService(ResourceService[LicenseTemplate]):
             **custom_properties,
         )
 
-    def update(
+    def _prepare_update(
         self,
+        /,
         number: str,
         license_template: LicenseTemplate | dict[str, Any] | None = None,
         *,
@@ -90,8 +94,8 @@ class LicenseTemplateService(ResourceService[LicenseTemplate]):
         start_date: datetime | str | None = None,
         end_date: datetime | str | None = None,
         **custom_properties: Any,
-    ) -> LicenseTemplate:
-        return self._update_resource(
+    ) -> Call[LicenseTemplate]:
+        return self._prepare_update_resource(
             number,
             license_template,
             active=active,
@@ -113,3 +117,10 @@ class LicenseTemplateService(ResourceService[LicenseTemplate]):
             endDate=end_date,
             **custom_properties,
         )
+
+
+class LicenseTemplateService(LicenseTemplateCalls, ResourceService[LicenseTemplate]):
+    """CRUD operations for license templates."""
+
+    create = sync_method(LicenseTemplateCalls._prepare_create)
+    update = sync_method(LicenseTemplateCalls._prepare_update)
