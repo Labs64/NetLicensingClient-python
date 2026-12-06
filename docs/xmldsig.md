@@ -70,7 +70,10 @@ reason and `scripts/test-all.sh` measures coverage without `xmldsig.py`
   matches. At least one reference has exactly the enveloped-signature transform (optionally followed by
   C14N 1.0): it covers the whole document except the signature. Any other reference may only select one
   element with one XPath Filter 2.0 `intersect` expression (the second reference of the Java fixture
-  `xml-signed-inline-02.xml`); EXSLT regular expressions are disabled in that XPath.
+  `xml-signed-inline-02.xml`). That expression must be a plain location path: a first step that may use `//`,
+  then child steps, each a name or `*` with at most one `[@attr='literal']` predicate. Function calls
+  (XPath or EXSLT such as `str:padding`), other axes and unions are refused, so evaluation stays linear in
+  the document size even in inline mode.
 * The key: the `public_key` argument when given (`ds:KeyInfo` is then ignored completely), otherwise the
   single `ds:X509Certificate` in `ds:KeyInfo`. RSA keys need at least 2048 bits; EC keys must be on
   P-256, P-384 or P-521; the key type must match the signature method.
@@ -80,7 +83,7 @@ reason and `scripts/test-all.sh` measures coverage without `xmldsig.py`
 | Canonicalization | `http://www.w3.org/TR/2001/REC-xml-c14n-20010315` and `...#WithComments` |
 | Signature | `http://www.w3.org/2000/09/xmldsig#rsa-sha1` (NetLicensing), `http://www.w3.org/2001/04/xmldsig-more#rsa-sha256`, `http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256` |
 | Digest | `http://www.w3.org/2000/09/xmldsig#sha1` (NetLicensing), `http://www.w3.org/2001/04/xmlenc#sha256` |
-| Transforms | enveloped-signature, C14N 1.0 (last), XPath Filter 2.0 (restricted as above) |
+| Transforms | enveloped-signature, C14N 1.0 (last), XPath Filter 2.0 (`intersect`, path grammar above) |
 
 Everything else (HMAC, DSA, MD5, exclusive C14N, XSLT, XPath 1.0 transforms, `#id` references, detached
 signatures, several signatures) is refused.

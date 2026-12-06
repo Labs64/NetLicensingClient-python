@@ -589,9 +589,16 @@ def test_tampering_with_the_xpath_selected_content_fails():
         ('Filter="subtract">//x', 'Filter="intersect"'),
         ('Filter="intersect">', 'Filter="intersect"'),
         ('Filter="intersect">//*', "exactly one element"),
-        ('Filter="intersect">//comment()', "exactly one element"),
-        ('Filter="intersect">count(//*)', "exactly one element"),
-        ('Filter="intersect">//*[', "Invalid XPath"),
+        ('Filter="intersect">/ns2:netlicensing/*', "exactly one element"),
+        ('Filter="intersect">//undefined:x', "Invalid XPath"),
+        ('Filter="intersect">//comment()', "Unsupported XPath expression"),
+        ('Filter="intersect">count(//*)', "Unsupported XPath expression"),
+        ('Filter="intersect">//*[', "Unsupported XPath expression"),
+        # EXSLT and XPath functions: no function call can pass the path grammar.
+        ('xmlns:str="http://exslt.org/strings" Filter="intersect">//*[@Id=str:padding(3, \'a\')]', "Unsupported XPath"),
+        ('Filter="intersect">str:padding(3, "a")', "Unsupported XPath expression"),
+        ("Filter=\"intersect\">//*[@Id=concat('a', 'b')]", "Unsupported XPath expression"),
+        ("Filter=\"intersect\">//*[contains(@Id, 'a')]", "Unsupported XPath expression"),
     ],
 )
 def test_xpath_filter2_restrictions(xpath, message):

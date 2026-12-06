@@ -26,6 +26,7 @@ import binascii
 import copy
 import hashlib
 import hmac
+import re
 import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -83,6 +84,14 @@ SIGNATURE_METHODS: dict[str, tuple[str, str]] = {
 DIGEST_METHODS: dict[str, str] = {SHA1: "sha1", SHA256: "sha256"}
 MIN_RSA_KEY_BITS = 2048
 ALLOWED_EC_CURVES = frozenset({"secp256r1", "secp384r1", "secp521r1"})
+
+# XPath Filter 2.0 expressions are limited to this grammar: an absolute location path whose first step may
+# use the descendant axis ("//") and whose other steps are child steps ("/"), each a name test or "*" with at
+# most one [@attr='literal'] predicate. No function call (XPath or EXSLT, e.g. str:padding), no other axis,
+# no union. Evaluation is then linear in the document size: one scan for the first step, child steps after it.
+_XPATH_NAME = r"(?:[A-Za-z_][\w.-]*:)?[A-Za-z_][\w.-]*"
+_XPATH_STEP = rf"(?:\*|{_XPATH_NAME})(?:\[@{_XPATH_NAME}='[^']*'\])?"
+_XPATH_PATH = re.compile(rf"//?{_XPATH_STEP}(?:/{_XPATH_STEP})*")
 
 _DIGESTS: dict[str, Callable[[bytes], Any]] = {"sha1": hashlib.sha1, "sha256": hashlib.sha256}
 
@@ -356,8 +365,14 @@ def _read_filter2(transform: etree._Element) -> tuple[str, dict[str, str]]:
     xpath = children[0]
     if xpath.get("Filter") != "intersect" or len(xpath) or not (xpath.text or "").strip():
         raise _fail('Only a single XPath Filter 2.0 expression with Filter="intersect" is supported')
+    expression = (xpath.text or "").strip()
+    if not _XPATH_PATH.fullmatch(expression):
+        raise _fail(
+            f"Unsupported XPath expression {expression!r}: only a location path of named steps with optional "
+            "[@attribute='literal'] predicates is accepted (no functions, axes or unions)"
+        )
     namespaces = {prefix: uri for prefix, uri in xpath.nsmap.items() if prefix}
-    return xpath.text or "", namespaces
+    return expression, namespaces
 
 
 def _base64(element: etree._Element) -> bytes:
