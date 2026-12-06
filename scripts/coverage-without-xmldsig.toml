@@ -1,0 +1,6 @@
+# Coverage settings for interpreters where the [xmldsig] extra cannot be installed (cryptography needs
+# cffi, which does not build on Python 3.16 alphas yet). The XML-DSig tests skip there, so the verifier
+# module is left out of the measurement; everything else keeps the 95% gate. Used by scripts/test-all.sh.
+[tool.coverage.report]
+fail_under = 95
+omit = ["*/netlicensing/xmldsig.py"]

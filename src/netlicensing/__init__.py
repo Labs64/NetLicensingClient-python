@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from netlicensing.async_client import AsyncNetLicensingClient
 from netlicensing.client import NetLicensing, NetLicensingClient
 from netlicensing.config import NetLicensingConfig
 from netlicensing.exceptions import (
@@ -9,19 +10,26 @@ from netlicensing.exceptions import (
     NetLicensingError,
     NetLicensingHTTPError,
     NetLicensingNetworkError,
+    NetLicensingNotFoundError,
+    NetLicensingPaymentRequiredError,
+    NetLicensingRateLimitError,
+    NetLicensingSignatureError,
     NetLicensingTimeoutError,
     NetLicensingValidationError,
 )
 from netlicensing.models import (
     ApiKeyRole,
     Bundle,
+    Chart,
     Country,
+    DiscountType,
     License,
-    LicenseTemplate,
-    LicenseType,
     Licensee,
     LicenseeSecretMode,
+    LicenseTemplate,
+    LicenseType,
     LicensingModel,
+    NodeSecretMode,
     Notification,
     NotificationEvent,
     NotificationProtocol,
@@ -30,6 +38,7 @@ from netlicensing.models import (
     Product,
     ProductDiscount,
     ProductModule,
+    TimeVolumePeriod,
     Token,
     TokenType,
     Transaction,
@@ -37,27 +46,39 @@ from netlicensing.models import (
     TransactionStatus,
     ValidationParameters,
     ValidationResult,
+    VatMode,
 )
+from netlicensing.services import LicensingModelService, ReportingService
+from netlicensing.xmldsig import contains_signature, verify_and_parse, verify_signature, verify_validation_file
 
 __all__ = [
     "ApiKeyRole",
+    "AsyncNetLicensingClient",
     "Bundle",
+    "Chart",
     "Country",
+    "DiscountType",
     "License",
     "LicenseTemplate",
     "LicenseType",
     "Licensee",
     "LicenseeSecretMode",
     "LicensingModel",
+    "LicensingModelService",
     "NetLicensing",
     "NetLicensingAuthError",
     "NetLicensingClient",
     "NetLicensingConfig",
     "NetLicensingError",
     "NetLicensingHTTPError",
+    "NetLicensingNotFoundError",
+    "NetLicensingPaymentRequiredError",
+    "NetLicensingRateLimitError",
     "NetLicensingNetworkError",
+    "NetLicensingSignatureError",
     "NetLicensingTimeoutError",
     "NetLicensingValidationError",
+    "NodeSecretMode",
     "Notification",
     "NotificationEvent",
     "NotificationProtocol",
@@ -66,6 +87,8 @@ __all__ = [
     "Product",
     "ProductDiscount",
     "ProductModule",
+    "ReportingService",
+    "TimeVolumePeriod",
     "Token",
     "TokenType",
     "Transaction",
@@ -73,6 +96,11 @@ __all__ = [
     "TransactionStatus",
     "ValidationParameters",
     "ValidationResult",
+    "VatMode",
+    "contains_signature",
+    "verify_and_parse",
+    "verify_signature",
+    "verify_validation_file",
 ]
 
 __version__ = "0.1.0"

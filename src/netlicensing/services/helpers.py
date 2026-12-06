@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
+from urllib.parse import quote
 
 from netlicensing.models.base import FormValue, NetLicensingModel, serialize_form
 
@@ -32,3 +33,12 @@ def clean_params(params: Mapping[str, Any] | None = None, **extra: Any) -> dict[
         combined.update(params)
     combined.update(extra)
     return serialize_form(combined)
+
+
+def quote_segment(value: str) -> str:
+    """Percent-encode a caller-supplied value for use as a single URL path segment."""
+
+    encoded = quote(str(value), safe="")
+    if encoded and set(encoded) == {"."}:
+        return encoded.replace(".", "%2E")
+    return encoded

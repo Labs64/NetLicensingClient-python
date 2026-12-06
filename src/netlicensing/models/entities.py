@@ -2,23 +2,62 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Any
+from typing import Any, ClassVar
 
 from pydantic import AliasChoices, Field, field_validator, model_validator
 
-from netlicensing.models.base import FormValue, NetLicensingModel, serialize_form
+from netlicensing.models.base import (
+    FormValue,
+    LenientDatetime,
+    LenientDecimal,
+    LenientInt,
+    LenientTTL,
+    NetLicensingModel,
+    serialize_form,
+)
 
 
-class _StrEnum(str, Enum):
+class _StrEnum(str, Enum):  # noqa: UP042 - keep str() semantics
     def __str__(self) -> str:
         return str(self.value)
 
 
 class LicenseeSecretMode(_StrEnum):
     DISABLED = "DISABLED"
+    PREDEFINED = "PREDEFINED"
+    CLIENT = "CLIENT"
+
+
+class TimeVolumePeriod(_StrEnum):
+    """Unit of ``timeVolume`` (yaml:1427)."""
+
+    DAY = "DAY"
+    WEEK = "WEEK"
+    MONTH = "MONTH"
+    YEAR = "YEAR"
+
+
+class VatMode(_StrEnum):
+    """Product ``vatMode`` (yaml:1483)."""
+
+    GROSS = "GROSS"
+    NET = "NET"
+
+
+class DiscountType(_StrEnum):
+    """License template ``discountType`` (yaml:1573)."""
+
+    PERCENT = "PERCENT"
+    FIX = "FIX"
+
+
+class NodeSecretMode(_StrEnum):
+    """Product module ``nodeSecretMode`` (yaml:1515)."""
+
     PREDEFINED = "PREDEFINED"
     CLIENT = "CLIENT"
 
@@ -101,22 +140,24 @@ class NotificationEvent(_StrEnum):
     LICENSEE_UPDATED = "LICENSEE_UPDATED"
     LICENSE_CREATED = "LICENSE_CREATED"
     LICENSE_UPDATED = "LICENSE_UPDATED"
+    WARNING_LEVEL_CHANGED = "WARNING_LEVEL_CHANGED"
+    PAYMENT_TRANSACTION_PROCESSED = "PAYMENT_TRANSACTION_PROCESSED"
 
 
 class ProductDiscount(NetLicensingModel):
-    total_price: Decimal | None = Field(default=None, alias="totalPrice")
+    total_price: LenientDecimal = Field(default=None, alias="totalPrice")
     currency: str | None = None
-    amount_fix: Decimal | None = Field(default=None, alias="amountFix")
-    amount_percent: Decimal | None = Field(default=None, alias="amountPercent")
+    amount_fix: LenientDecimal = Field(default=None, alias="amountFix")
+    amount_percent: LenientDecimal = Field(default=None, alias="amountPercent")
 
     @model_validator(mode="after")
-    def _check_amount(self) -> "ProductDiscount":
+    def _check_amount(self) -> ProductDiscount:
         if self.amount_fix is not None and self.amount_percent is not None:
             raise ValueError("amount_fix and amount_percent cannot both be set")
         return self
 
     def as_api_value(self) -> str:
-        amount: Decimal | None
+        amount: Decimal | str | None
         suffix = ""
         if self.amount_percent is not None:
             amount = self.amount_percent
@@ -137,7 +178,7 @@ class Product(NetLicensingModel):
     licensing_info: str | None = Field(default=None, alias="licensingInfo")
     licensee_auto_create: bool | None = Field(default=None, alias="licenseeAutoCreate")
     licensee_secret_mode: LicenseeSecretMode | str | None = Field(default=None, alias="licenseeSecretMode")
-    vat_mode: str | None = Field(default=None, alias="vatMode")
+    vat_mode: VatMode | str | None = Field(default=None, alias="vatMode")
     discounts: list[ProductDiscount] | None = Field(default=None, alias="discount")
     in_use: bool | None = Field(default=None, alias="inUse")
 
@@ -154,6 +195,10 @@ class ProductModule(NetLicensingModel):
     name: str | None = None
     licensing_model: LicensingModel | str | None = Field(default=None, alias="licensingModel")
     product_number: str | None = Field(default=None, alias="productNumber")
+    max_checkout_validity: LenientInt = Field(default=None, alias="maxCheckoutValidity")
+    yellow_threshold: LenientDecimal = Field(default=None, alias="yellowThreshold")
+    red_threshold: LenientDecimal = Field(default=None, alias="redThreshold")
+    node_secret_mode: NodeSecretMode | str | None = Field(default=None, alias="nodeSecretMode")
     in_use: bool | None = Field(default=None, alias="inUse")
 
     def to_form(self, *, exclude: set[str] | None = None) -> dict[str, FormValue]:
@@ -161,6 +206,13 @@ class ProductModule(NetLicensingModel):
 
 
 class Licensee(NetLicensingModel):
+    """Licensee entity.
+
+    ``licensee_secret`` is deprecated: it is in neither LicenseeItem nor LicenseeForm; only ValidationForm
+    carries a deprecated ``licenseeSecret`` ("Stored as a licensee property", yaml:1791). Behaviour is
+    unchanged (still sent) because removal is unverified against the live API.
+    """
+
     active: bool | None = None
     number: str | None = None
     name: str | None = None
@@ -182,16 +234,30 @@ class Licensee(NetLicensingModel):
 
 
 class LicenseTemplate(NetLicensingModel):
+    read_only_properties: ClassVar[frozenset[str]] = frozenset({"productModuleName"})
+
     active: bool | None = None
     number: str | None = None
     name: str | None = None
     license_type: LicenseType | str | None = Field(default=None, alias="licenseType")
-    price: Decimal | None = None
+    price: LenientDecimal = None
     currency: str | None = None
     automatic: bool | None = None
     hidden: bool | None = None
     hide_licenses: bool | None = Field(default=None, alias="hideLicenses")
     product_module_number: str | None = Field(default=None, alias="productModuleNumber")
+    time_volume: LenientInt = Field(default=None, alias="timeVolume")
+    time_volume_period: TimeVolumePeriod | str | None = Field(default=None, alias="timeVolumePeriod")
+    max_sessions: LenientInt = Field(default=None, alias="maxSessions")
+    quantity: LenientInt = None
+    grace_period: bool | None = Field(default=None, alias="gracePeriod")
+    promo_code: str | None = Field(default=None, alias="promoCode")
+    discount_type: DiscountType | str | None = Field(default=None, alias="discountType")
+    discount_amount: LenientDecimal = Field(default=None, alias="discountAmount")
+    discount_currency: str | None = Field(default=None, alias="discountCurrency")
+    min_cart_total: LenientDecimal = Field(default=None, alias="minCartTotal")
+    start_date: datetime | str | None = Field(default=None, alias="startDate")
+    end_date: datetime | str | None = Field(default=None, alias="endDate")
     in_use: bool | None = Field(default=None, alias="inUse")
 
     def to_form(self, *, exclude: set[str] | None = None) -> dict[str, FormValue]:
@@ -199,16 +265,26 @@ class LicenseTemplate(NetLicensingModel):
 
 
 class License(NetLicensingModel):
+    read_only_properties: ClassVar[frozenset[str]] = frozenset({"price", "currency", "productModuleNumber"})
+
     active: bool | None = None
     number: str | None = None
     name: str | None = None
-    price: Decimal | None = None
+    price: LenientDecimal = None
     currency: str | None = None
     hidden: bool | None = None
     licensee_number: str | None = Field(default=None, alias="licenseeNumber")
     license_template_number: str | None = Field(default=None, alias="licenseTemplateNumber")
     product_module_number: str | None = Field(default=None, alias="productModuleNumber")
     start_date: datetime | str | None = Field(default=None, alias="startDate")
+    time_volume: LenientInt = Field(default=None, alias="timeVolume")
+    time_volume_period: TimeVolumePeriod | str | None = Field(default=None, alias="timeVolumePeriod")
+    max_sessions: LenientInt = Field(default=None, alias="maxSessions")
+    quantity: LenientInt = None
+    used_quantity: LenientInt = Field(default=None, alias="usedQuantity")
+    parent_feature: str | None = Field(default=None, alias="parentFeature")
+    grace_period: bool | None = Field(default=None, alias="gracePeriod")
+    transaction_number: str | None = Field(default=None, alias="transactionNumber")
     in_use: bool | None = Field(default=None, alias="inUse")
 
     def to_form(self, *, exclude: set[str] | None = None) -> dict[str, FormValue]:
@@ -216,9 +292,11 @@ class License(NetLicensingModel):
 
 
 class Token(NetLicensingModel):
+    read_only_properties: ClassVar[frozenset[str]] = frozenset({"oAuth"})
+
     active: bool | None = None
     number: str | None = None
-    expiration_time: datetime | None = Field(default=None, alias="expirationTime")
+    expiration_time: LenientDatetime = Field(default=None, alias="expirationTime")
     token_type: TokenType | str | None = Field(default=None, alias="tokenType")
     vendor_number: str | None = Field(default=None, alias="vendorNumber")
     licensee_number: str | None = Field(default=None, alias="licenseeNumber")
@@ -226,7 +304,7 @@ class Token(NetLicensingModel):
     action: str | None = None
     api_key_role: ApiKeyRole | str | None = Field(default=None, alias="apiKeyRole")
     bundle_number: str | None = Field(default=None, alias="bundleNumber")
-    bundle_price: Decimal | None = Field(default=None, alias="bundlePrice")
+    bundle_price: LenientDecimal = Field(default=None, alias="bundlePrice")
     product_number: str | None = Field(default=None, alias="productNumber")
     predefined_shopping_item: str | None = Field(default=None, alias="predefinedShoppingItem")
     success_url: str | None = Field(default=None, alias="successURL")
@@ -234,25 +312,28 @@ class Token(NetLicensingModel):
     cancel_url: str | None = Field(default=None, alias="cancelURL")
     cancel_url_title: str | None = Field(default=None, alias="cancelURLTitle")
     shop_url: str | None = Field(default=None, alias="shopURL")
+    private_key: str | None = Field(default=None, alias="privateKey")
 
     def to_form(self, *, exclude: set[str] | None = None) -> dict[str, FormValue]:
         return serialize_form(self, exclude=(exclude or set()) | {"shop_url", "vendor_number"})
 
 
 class Transaction(NetLicensingModel):
+    read_only_properties: ClassVar[frozenset[str]] = frozenset({"dateCreated", "dateClosed", "paymentMethod"})
+
     active: bool | None = None
     number: str | None = None
     status: TransactionStatus | str | None = None
     source: TransactionSource | str | None = None
-    grand_total: Decimal | None = Field(default=None, alias="grandTotal")
-    discount: Decimal | None = None
+    grand_total: LenientDecimal = Field(default=None, alias="grandTotal")
+    discount: LenientDecimal = None
     currency: str | None = None
-    date_created: datetime | None = Field(
+    date_created: LenientDatetime = Field(
         default=None,
         alias="dateCreated",
         validation_alias=AliasChoices("dateCreated", "datecreated"),
     )
-    date_closed: datetime | None = Field(
+    date_closed: LenientDatetime = Field(
         default=None,
         alias="dateClosed",
         validation_alias=AliasChoices("dateClosed", "dateclosed"),
@@ -271,10 +352,12 @@ class PaymentMethod(NetLicensingModel):
 
 
 class Bundle(NetLicensingModel):
+    read_only_properties: ClassVar[frozenset[str]] = frozenset({"productNumber"})
+
     active: bool | None = None
     number: str | None = None
     name: str | None = None
-    price: Decimal | None = None
+    price: LenientDecimal = None
     currency: str | None = None
     product_number: str | None = Field(default=None, alias="productNumber")
     license_template_numbers: list[str] | None = Field(default=None, alias="licenseTemplateNumbers")
@@ -324,8 +407,26 @@ class Notification(NetLicensingModel):
 class Country(NetLicensingModel):
     code: str | None = None
     name: str | None = None
-    vat_percent: Decimal | None = Field(default=None, alias="vatPercent")
+    vat_percent: LenientDecimal = Field(default=None, alias="vatPercent")
     is_eu: bool | None = Field(default=None, alias="isEu")
+
+
+class Chart(NetLicensingModel):
+    """Report chart; ``data`` is the JSON-encoded array of points, decoded when valid."""
+
+    data: list[Any] | str | None = None
+    properties_list: list[Any] | None = Field(default=None, alias="Properties")
+
+    @field_validator("data", mode="before")
+    @classmethod
+    def _decode_data(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            try:
+                decoded = json.loads(value)
+            except ValueError:
+                return value
+            return decoded if isinstance(decoded, list) else value
+        return value
 
 
 class ProductModuleValidation(NetLicensingModel):
@@ -341,7 +442,9 @@ class ProductModuleValidation(NetLicensingModel):
 
 class ValidationResult(NetLicensingModel):
     validations: list[ProductModuleValidation] = Field(default_factory=list)
-    ttl: int | None = None
+    #: Validity of the result: an aware ``datetime`` for a timestamp (XML, current JSON), an ``int`` for a
+    #: numeric value, the raw ``str`` otherwise, ``None`` when absent. Check the type before comparing.
+    ttl: LenientTTL = None
 
     def is_valid(self) -> bool:
         """Return true when every module validation is explicitly valid."""

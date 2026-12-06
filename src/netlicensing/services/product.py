@@ -2,21 +2,39 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from decimal import Decimal
 from typing import Any
 
-from netlicensing.models import Product
-from netlicensing.services.base import ResourceService
+from netlicensing._core import Call, make_call
+from netlicensing.models import LicenseeSecretMode, LicenseTemplate, Product, ProductDiscount, VatMode
+from netlicensing.models.response import model_from_response
+from netlicensing.services._dispatch import sync_method
+from netlicensing.services.base import ResourceCalls, ResourceService
+from netlicensing.services.helpers import quote_segment
 
 
-class ProductService(ResourceService[Product]):
-    """CRUD operations for NetLicensing products."""
+def _discounts(discount: Sequence[ProductDiscount | str] | None) -> list[str] | None:
+    if discount is None:
+        return None
+    return [d.as_api_value() if isinstance(d, ProductDiscount) else d for d in discount]
+
+
+def _license_template(payload: Any) -> LicenseTemplate:
+    return model_from_response(payload, model=LicenseTemplate, item_type="LicenseTemplate")
+
+
+class ProductCalls(ResourceCalls[Product]):
+    """Shared request building for products."""
 
     endpoint = "product"
     item_type = "Product"
     model = Product
+    supports_force_cascade = True
 
-    def create(
+    def _prepare_create(
         self,
+        /,
         product: Product | dict[str, Any] | None = None,
         *,
         number: str | None = None,
@@ -26,9 +44,12 @@ class ProductService(ResourceService[Product]):
         description: str | None = None,
         licensing_info: str | None = None,
         licensee_auto_create: bool | None = None,
+        licensee_secret_mode: LicenseeSecretMode | str | None = None,
+        vat_mode: VatMode | str | None = None,
+        discount: Sequence[ProductDiscount | str] | None = None,
         **custom_properties: Any,
-    ) -> Product:
-        return self._create_resource(
+    ) -> Call[Product]:
+        return self._prepare_create_resource(
             product,
             number=number,
             active=active,
@@ -37,11 +58,15 @@ class ProductService(ResourceService[Product]):
             description=description,
             licensingInfo=licensing_info,
             licenseeAutoCreate=licensee_auto_create,
+            licenseeSecretMode=licensee_secret_mode,
+            vatMode=vat_mode,
+            discount=_discounts(discount),
             **custom_properties,
         )
 
-    def update(
+    def _prepare_update(
         self,
+        /,
         number: str,
         product: Product | dict[str, Any] | None = None,
         *,
@@ -51,9 +76,12 @@ class ProductService(ResourceService[Product]):
         description: str | None = None,
         licensing_info: str | None = None,
         licensee_auto_create: bool | None = None,
+        licensee_secret_mode: LicenseeSecretMode | str | None = None,
+        vat_mode: VatMode | str | None = None,
+        discount: Sequence[ProductDiscount | str] | None = None,
         **custom_properties: Any,
-    ) -> Product:
-        return self._update_resource(
+    ) -> Call[Product]:
+        return self._prepare_update_resource(
             number,
             product,
             active=active,
@@ -62,5 +90,31 @@ class ProductService(ResourceService[Product]):
             description=description,
             licensingInfo=licensing_info,
             licenseeAutoCreate=licensee_auto_create,
+            licenseeSecretMode=licensee_secret_mode,
+            vatMode=vat_mode,
+            discount=_discounts(discount),
             **custom_properties,
         )
+
+    def _prepare_resolve_discount(
+        self, /, product_number: str, promo_code: str, *, cart_total: Decimal | str | None = None
+    ) -> Call[LicenseTemplate]:
+        """Resolve a promo code to its discount license template."""
+
+        data: dict[str, str] | None = None
+        if cart_total is not None:
+            data = {"cartTotal": format(cart_total, "f") if isinstance(cart_total, Decimal) else str(cart_total)}
+        return make_call(
+            _license_template,
+            "POST",
+            self._item_path(product_number, "discount", quote_segment(promo_code), "resolve"),
+            data=data,
+        )
+
+
+class ProductService(ProductCalls, ResourceService[Product]):
+    """CRUD operations for NetLicensing products."""
+
+    create = sync_method(ProductCalls._prepare_create)
+    update = sync_method(ProductCalls._prepare_update)
+    resolve_discount = sync_method(ProductCalls._prepare_resolve_discount)

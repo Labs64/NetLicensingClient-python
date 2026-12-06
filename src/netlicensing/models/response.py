@@ -2,20 +2,20 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from enum import Enum
-import json
 from typing import Any, TypeVar
 
 from pydantic import Field
 
 from netlicensing.exceptions import NetLicensingValidationError
-from netlicensing.models.base import NetLicensingModel
+from netlicensing.models.base import LenientTTL, NetLicensingModel
 from netlicensing.models.entities import ProductModuleValidation, ValidationResult
 from netlicensing.models.pagination import Page
 
 
-class InfoType(str, Enum):
+class InfoType(str, Enum):  # noqa: UP042
     ERROR = "ERROR"
     WARNING = "WARNING"
     INFO = "INFO"
@@ -31,11 +31,11 @@ class NetLicensingResponse(NetLicensingModel):
     signature: str | None = None
     infos: list[Info] = Field(default_factory=list)
     items: list[dict[str, Any]] = Field(default_factory=list)
-    ttl: int | None = None
+    ttl: LenientTTL = None
     pagination: dict[str, Any] = Field(default_factory=dict)
 
     @classmethod
-    def from_payload(cls, payload: Mapping[str, Any] | None) -> "NetLicensingResponse":
+    def from_payload(cls, payload: Mapping[str, Any] | None) -> NetLicensingResponse:
         payload = payload or {}
         infos_raw = _ensure_list(_dig(payload, "infos", "info"))
         items_obj = payload.get("items") if isinstance(payload, Mapping) else {}
@@ -49,7 +49,7 @@ class NetLicensingResponse(NetLicensingModel):
             signature=payload.get("signature"),
             infos=[Info.model_validate(info) for info in infos_raw if isinstance(info, Mapping)],
             items=[dict(item) for item in items_raw if isinstance(item, Mapping)],
-            ttl=_cast_int(payload.get("ttl")),
+            ttl=payload.get("ttl"),
             pagination=pagination,
         )
 
@@ -93,21 +93,119 @@ def validation_from_response(payload: Mapping[str, Any] | None) -> ValidationRes
     return ValidationResult(validations=validations, ttl=response.ttl)
 
 
-def item_to_dict(item: Mapping[str, Any] | None) -> dict[str, Any]:
-    """Convert an API item/list envelope to a flat Python mapping."""
+def item_to_dict(item: Mapping[str, Any] | None, *, cast: bool = False) -> dict[str, Any]:
+    """Convert an API item/list envelope to a flat Python mapping.
+
+    The API sends every property value as a string; values stay strings unless
+    ``cast=True`` (blanket true/false/null/JSON coercion). Typed model fields
+    are coerced by pydantic instead.
+    """
 
     if not item:
         return {}
     result: dict[str, Any] = {}
     for prop in _ensure_list(item.get("property")):
         if isinstance(prop, Mapping) and "name" in prop:
-            result[str(prop["name"])] = _cast_value(prop.get("value"))
+            result[str(prop["name"])] = _cast_value(prop.get("value")) if cast else prop.get("value")
     for list_item in _ensure_list(item.get("list")):
         if isinstance(list_item, Mapping) and "name" in list_item:
             name = str(list_item["name"])
             result.setdefault(name, [])
-            result[name].append(item_to_dict(list_item))
+            result[name].append(item_to_dict(list_item, cast=cast))
     return result
+
+
+CONTEXT_NS = "http://netlicensing.labs64.com/schema/context"
+#: Deepest ``<list>`` nesting accepted in an XML envelope (deeper input raises :class:`XMLNestingError`).
+MAX_LIST_DEPTH = 64
+
+
+class XMLNestingError(NetLicensingValidationError):
+    """An XML envelope nests ``<list>`` elements deeper than :data:`MAX_LIST_DEPTH`."""
+
+
+_PAGINATION_ATTRIBUTES = ("pagenumber", "itemsnumber", "totalpages", "totalitems", "hasnext")
+
+
+def xml_to_envelope(xml: str | bytes) -> dict[str, Any]:
+    """Parse a NetLicensing XML response into the dict shape of the JSON envelope.
+
+    The result has ``infos.info[]`` (``id``, ``type`` upper-cased like JSON, ``value``), ``items.item[]``
+    (``type``, ``property[]`` of ``name``/``value``, nested ``list[]``), the pagination attributes of
+    ``items``, ``ttl``, ``id`` and ``signature: None``, so ``item_to_dict``, ``validation_from_response``
+    and the other parsers work unchanged. A ``ds:Signature`` element is ignored: this function does **not**
+    verify anything (see :func:`netlicensing.xmldsig.verify_and_parse`).
+
+    Parsing uses the standard library only and refuses DOCTYPEs and entity declarations. Raises
+    :class:`~netlicensing.exceptions.NetLicensingValidationError` for malformed or refused XML and for a
+    root element other than ``{http://netlicensing.labs64.com/schema/context}netlicensing``.
+    """
+
+    from netlicensing._xml import XMLInputError, parse
+
+    try:
+        root = parse(xml)
+    except XMLInputError as exc:
+        raise NetLicensingValidationError(str(exc)) from exc
+    return element_to_envelope(root)
+
+
+def element_to_envelope(root: Any) -> dict[str, Any]:
+    """Convert a ``netlicensing`` root element parsed by :mod:`xml.etree.ElementTree` to the JSON envelope shape."""
+
+    if root.tag != _qname("netlicensing"):
+        raise NetLicensingValidationError(f"Not a NetLicensing response: root element is {root.tag!r}")
+    envelope: dict[str, Any] = {
+        "signature": None,
+        "infos": {"info": []},
+        "items": {"item": []},
+        "ttl": root.get("ttl"),
+    }
+    if root.get("id") is not None:
+        envelope["id"] = root.get("id")
+    for infos in _children(root, "infos"):
+        for info in _children(infos, "info"):
+            info_type = info.get("type")
+            envelope["infos"]["info"].append(
+                {
+                    "id": info.get("id"),
+                    "type": info_type.upper() if info_type is not None else None,
+                    "value": _text(info),
+                }
+            )
+    for items in _children(root, "items"):
+        for key in _PAGINATION_ATTRIBUTES:
+            if items.get(key) is not None:
+                envelope["items"][key] = items.get(key)
+        for item in _children(items, "item"):
+            envelope["items"]["item"].append({"type": item.get("type"), **_properties_and_lists(item)})
+    return envelope
+
+
+def _properties_and_lists(element: Any, depth: int = 0) -> dict[str, Any]:
+    if depth > MAX_LIST_DEPTH:
+        raise XMLNestingError(f"<list> elements nested deeper than {MAX_LIST_DEPTH} levels")
+    return {
+        "property": [{"name": prop.get("name"), "value": _text(prop)} for prop in _children(element, "property")],
+        "list": [
+            {"name": child.get("name"), **_properties_and_lists(child, depth + 1)}
+            for child in _children(element, "list")
+        ],
+    }
+
+
+def _qname(local: str) -> str:
+    return f"{{{CONTEXT_NS}}}{local}"
+
+
+def _children(element: Any, local: str) -> list[Any]:
+    tag = _qname(local)
+    return [child for child in element if child.tag == tag]
+
+
+def _text(element: Any) -> str:
+    text = element.text
+    return text if isinstance(text, str) else ""
 
 
 def response_message(payload: Any, fallback: str) -> str:
@@ -137,15 +235,6 @@ def _ensure_list(value: Any) -> list[Any]:
     if isinstance(value, list):
         return value
     return [value]
-
-
-def _cast_int(value: Any) -> int | None:
-    if value is None:
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def _cast_value(value: Any) -> Any:

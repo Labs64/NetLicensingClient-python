@@ -9,7 +9,6 @@ import json
 from datetime import date, datetime
 from decimal import Decimal
 from unittest.mock import patch
-import time
 
 import httpx
 import pytest
@@ -18,40 +17,47 @@ import pytest
 # config.py
 # ---------------------------------------------------------------------------
 
+
 def test_config_has_auth_with_api_key():
     from netlicensing.config import NetLicensingConfig
+
     config = NetLicensingConfig(api_key="k")
     assert config.has_auth is True
 
 
 def test_config_has_auth_with_username_password():
     from netlicensing.config import NetLicensingConfig
+
     config = NetLicensingConfig(username="u", password="p")
     assert config.has_auth is True
 
 
 def test_config_has_no_auth_without_credentials():
     from netlicensing.config import NetLicensingConfig
+
     config = NetLicensingConfig()
     assert config.has_auth is False
 
 
 def test_config_invalid_float_env_falls_back_to_default(monkeypatch):
     monkeypatch.setenv("NETLICENSING_TIMEOUT", "not-a-float")
-    from netlicensing.config import NetLicensingConfig, DEFAULT_TIMEOUT
+    from netlicensing.config import DEFAULT_TIMEOUT, NetLicensingConfig
+
     config = NetLicensingConfig.from_env()
     assert config.timeout == DEFAULT_TIMEOUT
 
 
 def test_config_invalid_int_env_falls_back_to_default(monkeypatch):
     monkeypatch.setenv("NETLICENSING_RETRIES", "not-an-int")
-    from netlicensing.config import NetLicensingConfig, DEFAULT_RETRIES
+    from netlicensing.config import DEFAULT_RETRIES, NetLicensingConfig
+
     config = NetLicensingConfig.from_env()
     assert config.retries == DEFAULT_RETRIES
 
 
 def test_config_bool_env_false_values(monkeypatch):
     from netlicensing.config import _bool_env
+
     for falsy in ("0", "false", "no", "off"):
         monkeypatch.setenv("NETLICENSING_VERIFY", falsy)
         assert _bool_env("NETLICENSING_VERIFY", True) is False
@@ -59,6 +65,7 @@ def test_config_bool_env_false_values(monkeypatch):
 
 def test_config_bool_env_true_value(monkeypatch):
     from netlicensing.config import _bool_env
+
     monkeypatch.setenv("NETLICENSING_VERIFY", "yes")
     assert _bool_env("NETLICENSING_VERIFY", False) is True
 
@@ -67,9 +74,11 @@ def test_config_bool_env_true_value(monkeypatch):
 # client.py – _CLIENT_VERSION fallback, non-JSON response, retry+sleep
 # ---------------------------------------------------------------------------
 
+
 def test_client_version_fallback(monkeypatch):
     """Cover the except branch when importlib.metadata cannot find the package."""
     import netlicensing.client as client_mod
+
     with patch.object(client_mod, "_CLIENT_VERSION", "0.1.0"):
         assert client_mod._CLIENT_VERSION == "0.1.0"
 
@@ -206,14 +215,17 @@ def test_retry_network_error_with_backoff():
 # models/base.py – serialization edge-cases
 # ---------------------------------------------------------------------------
 
+
 def test_serialize_form_with_none_data():
     from netlicensing.models.base import serialize_form
+
     assert serialize_form(None) == {}
 
 
 def test_serialize_form_returns_via_base_to_form():
     """Cover line 25: NetLicensingModel.to_form() base method (no override)."""
     from netlicensing.models.base import NetLicensingModel
+
     # Create an instance of the base model directly (no override)
     m = NetLicensingModel.model_construct(**{"foo": "bar"})
     # Calling the base to_form via the un-overridden path
@@ -223,29 +235,34 @@ def test_serialize_form_returns_via_base_to_form():
 
 def test_serialize_value_datetime():
     from netlicensing.models.base import _serialize_value
+
     dt = datetime(2024, 6, 1, 12, 0, 0)
     assert _serialize_value(dt) == "2024-06-01T12:00:00"
 
 
 def test_serialize_value_date_only():
     from netlicensing.models.base import _serialize_value
+
     d = date(2024, 6, 1)
     assert _serialize_value(d) == "2024-06-01"
 
 
 def test_serialize_value_decimal():
     from netlicensing.models.base import _serialize_value
+
     assert _serialize_value(Decimal("9.99")) == "9.99"
 
 
 def test_serialize_value_sequence_of_strings():
     from netlicensing.models.base import _serialize_value
+
     result = _serialize_value(["a", "b", "c"])
     assert result == ["a", "b", "c"]
 
 
 def test_serialize_value_json_fallback():
     from netlicensing.models.base import _serialize_value
+
     result = _serialize_value({"key": "value"})
     assert result == json.dumps({"key": "value"})
 
@@ -264,6 +281,7 @@ def test_serialize_value_type_error_fallback():
 
 def test_serialize_scalar_flattens_nested_list():
     from netlicensing.models.base import _serialize_scalar
+
     # A list value inside _serialize_scalar is joined with ","
     result = _serialize_scalar(["x", "y"])
     assert result == "x,y"
@@ -271,6 +289,7 @@ def test_serialize_scalar_flattens_nested_list():
 
 def test_serialize_form_mapping_path():
     from netlicensing.models.base import serialize_form
+
     result = serialize_form({"active": True, "name": "Test", "ignored": None})
     assert result["active"] == "true"
     assert result["name"] == "Test"
@@ -281,15 +300,18 @@ def test_serialize_form_mapping_path():
 # models/entities.py – enum __str__, to_form coverage, validator else-branches
 # ---------------------------------------------------------------------------
 
+
 def test_str_enum_str_returns_value():
     from netlicensing.models.entities import LicenseeSecretMode, LicensingModel, TokenType
+
     assert str(LicenseeSecretMode.DISABLED) == "DISABLED"
     assert str(LicensingModel.SUBSCRIPTION) == "Subscription"
     assert str(TokenType.SHOP) == "SHOP"
 
 
 def test_product_module_to_form():
-    from netlicensing.models import ProductModule, LicensingModel
+    from netlicensing.models import LicensingModel, ProductModule
+
     pm = ProductModule(number="M-1", active=True, licensingModel=LicensingModel.SUBSCRIPTION, inUse=True)
     form = pm.to_form()
     assert form["number"] == "M-1"
@@ -298,14 +320,16 @@ def test_product_module_to_form():
 
 def test_licensee_to_form():
     from netlicensing.models import Licensee
-    l = Licensee(number="C-1", active=True, inUse=True)
-    form = l.to_form()
+
+    lic = Licensee(number="C-1", active=True, inUse=True)
+    form = lic.to_form()
     assert form["number"] == "C-1"
     assert "inUse" not in form
 
 
 def test_token_to_form():
     from netlicensing.models import Token, TokenType
+
     t = Token(number="T-1", tokenType=TokenType.SHOP, shopURL="https://shop.test", vendorNumber="V-1")
     form = t.to_form()
     assert form["tokenType"] == "SHOP"
@@ -316,6 +340,7 @@ def test_token_to_form():
 
 def test_transaction_to_form():
     from netlicensing.models import Transaction, TransactionStatus
+
     txn = Transaction(number="TX-1", status=TransactionStatus.CLOSED, inUse=True, licenseTransactionJoin=[])
     form = txn.to_form()
     assert form["status"] == "CLOSED"
@@ -325,33 +350,36 @@ def test_transaction_to_form():
 
 def test_licensee_split_aliases_non_string_passthrough():
     from netlicensing.models import Licensee
-    l = Licensee.model_validate({"number": "C-1", "aliases": ["A", "B"]})
-    assert l.aliases == ["A", "B"]
+
+    lic = Licensee.model_validate({"number": "C-1", "aliases": ["A", "B"]})
+    assert lic.aliases == ["A", "B"]
 
 
 def test_bundle_split_numbers_non_string_passthrough():
     from netlicensing.models import Bundle
+
     b = Bundle.model_validate({"number": "B-1", "licenseTemplateNumbers": ["LT-1", "LT-2"]})
     assert b.license_template_numbers == ["LT-1", "LT-2"]
 
 
 def test_notification_split_events_non_string_passthrough():
     from netlicensing.models import Notification, NotificationEvent
+
     n = Notification.model_validate({"number": "N-1", "events": [NotificationEvent.LICENSEE_CREATED]})
     assert n.events == [NotificationEvent.LICENSEE_CREATED]
 
 
 def test_notification_split_events_from_string():
     from netlicensing.models import Notification
+
     n = Notification.model_validate({"number": "N-1", "events": "LICENSEE_CREATED,TOKEN_EXPIRED"})
     assert n.events == ["LICENSEE_CREATED", "TOKEN_EXPIRED"]
 
 
 def test_validation_result_by_product_module_missing_returns_none():
     from netlicensing.models.entities import ProductModuleValidation, ValidationResult
-    result = ValidationResult(
-        validations=[ProductModuleValidation(productModuleNumber="M1", valid=True)]
-    )
+
+    result = ValidationResult(validations=[ProductModuleValidation(productModuleNumber="M1", valid=True)])
     assert result.by_product_module("DOES-NOT-EXIST") is None
 
 
@@ -359,10 +387,11 @@ def test_validation_result_by_product_module_missing_returns_none():
 # models/response.py – parsing edge-cases
 # ---------------------------------------------------------------------------
 
+
 def test_model_from_response_raises_when_no_items():
+    from netlicensing.exceptions import NetLicensingValidationError
     from netlicensing.models import Product
     from netlicensing.models.response import model_from_response
-    from netlicensing.exceptions import NetLicensingValidationError
 
     empty_payload = {"infos": {"info": []}, "items": {"item": []}}
     with pytest.raises(NetLicensingValidationError, match="Product"):
@@ -371,6 +400,7 @@ def test_model_from_response_raises_when_no_items():
 
 def test_item_to_dict_with_falsy_input():
     from netlicensing.models.response import item_to_dict
+
     assert item_to_dict(None) == {}
     assert item_to_dict({}) == {}
 
@@ -389,51 +419,53 @@ def test_response_message_falls_back_to_info_type():
 
 def test_response_message_falls_back_when_no_infos():
     from netlicensing.models.response import response_message
+
     payload = {"infos": {"info": []}, "items": {"item": []}}
     assert response_message(payload, "default-msg") == "default-msg"
 
 
 def test_response_message_non_mapping_returns_fallback():
     from netlicensing.models.response import response_message
+
     assert response_message("plain text", "fallback") == "fallback"
 
 
 def test_ensure_list_with_single_non_list_value():
     from netlicensing.models.response import _ensure_list
+
     assert _ensure_list("single") == ["single"]
     assert _ensure_list(42) == [42]
 
 
-def test_cast_int_invalid_returns_none():
-    from netlicensing.models.response import _cast_int
-    assert _cast_int("not-a-number") is None
-    assert _cast_int(None) is None
-
-
 def test_cast_value_none():
     from netlicensing.models.response import _cast_value
+
     assert _cast_value(None) is None
 
 
 def test_cast_value_non_string_passthrough():
     from netlicensing.models.response import _cast_value
+
     assert _cast_value(42) == 42
     assert _cast_value(3.14) == 3.14
 
 
 def test_cast_value_null_string():
     from netlicensing.models.response import _cast_value
+
     assert _cast_value("null") is None
 
 
 def test_cast_value_json_string():
     from netlicensing.models.response import _cast_value
+
     result = _cast_value('{"key": "val"}')
     assert result == {"key": "val"}
 
 
 def test_cast_value_invalid_json_string_returns_raw():
     from netlicensing.models.response import _cast_value
+
     # Looks like JSON but is invalid
     result = _cast_value("{not valid json}")
     assert result == "{not valid json}"
@@ -443,13 +475,16 @@ def test_cast_value_invalid_json_string_returns_raw():
 # services/helpers.py – encode_filter with string; clean_params with dict
 # ---------------------------------------------------------------------------
 
+
 def test_encode_filter_string_passthrough():
     from netlicensing.services.helpers import encode_filter
+
     assert encode_filter("active=true") == "active=true"
 
 
 def test_clean_params_with_dict_and_kwargs():
     from netlicensing.services.helpers import clean_params
+
     result = clean_params({"page": 0}, size=10)
     assert result["page"] == "0"
     assert result["size"] == "10"
@@ -458,6 +493,7 @@ def test_clean_params_with_dict_and_kwargs():
 # ---------------------------------------------------------------------------
 # services/validation.py – direct call through validation service
 # ---------------------------------------------------------------------------
+
 
 def test_validation_service_delegates_to_licensees(make_client):
     from tests.conftest import validation_envelope
@@ -471,3 +507,10 @@ def test_validation_service_delegates_to_licensees(make_client):
     assert result.is_valid()
 
 
+def test_config_repr_hides_secrets():
+    from netlicensing.config import NetLicensingConfig
+
+    config = NetLicensingConfig(api_key="SECRET-KEY", username="u", password="SECRET-PASSWORD")
+    text = repr(config)
+    assert "SECRET-KEY" not in text and "SECRET-PASSWORD" not in text
+    assert config.api_key == "SECRET-KEY"
