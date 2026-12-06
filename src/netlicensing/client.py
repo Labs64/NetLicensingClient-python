@@ -99,6 +99,7 @@ class NetLicensingClient:
             PaymentMethodService,
             ProductModuleService,
             ProductService,
+            ReportingService,
             TokenService,
             TransactionService,
             UtilityService,
@@ -117,6 +118,7 @@ class NetLicensingClient:
         self.notifications = NotificationService(self)
         self.utility = UtilityService(self)
         self.licensing_models = LicensingModelService(self)
+        self.reporting = ReportingService(self)
         self.validation = ValidationService(self)
 
     def close(self) -> None:

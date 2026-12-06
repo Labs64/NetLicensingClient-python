@@ -15,6 +15,7 @@ from netlicensing.exceptions import (
 from netlicensing.models import (
     ApiKeyRole,
     Bundle,
+    Chart,
     Country,
     DiscountType,
     License,
@@ -42,11 +43,12 @@ from netlicensing.models import (
     ValidationResult,
     VatMode,
 )
-from netlicensing.services import LicensingModelService
+from netlicensing.services import LicensingModelService, ReportingService
 
 __all__ = [
     "ApiKeyRole",
     "Bundle",
+    "Chart",
     "Country",
     "DiscountType",
     "License",
@@ -74,6 +76,7 @@ __all__ = [
     "Product",
     "ProductDiscount",
     "ProductModule",
+    "ReportingService",
     "TimeVolumePeriod",
     "Token",
     "TokenType",

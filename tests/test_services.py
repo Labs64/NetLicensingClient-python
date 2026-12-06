@@ -667,3 +667,27 @@ def test_render_pricing_table_returns_html_and_keeps_default_accept(make_client,
 
     client.products.get("P-1")
     assert requests_seen[1].headers["Accept"] == "application/json"
+
+
+def test_reporting_get_parses_chart_data(make_client, requests_seen):
+    body = envelope("Chart", {"title": "Requests", "data": '[{"x": "2026-01-01", "y": 3}]'})
+    body["items"]["item"][0]["list"] = [  # type: ignore[index]
+        {"name": "Properties", "property": [{"name": "unit", "value": "day"}]}
+    ]
+    client = make_client(lambda r: httpx.Response(200, json=body, request=r))
+    chart = client.reporting.get("requests-day", {"start": "2026-01-01", "end": "2026-01-31", "unit": "day"})
+    assert chart.data == [{"x": "2026-01-01", "y": 3}]
+    assert chart.properties_list == [{"unit": "day"}]
+    assert chart.model_extra == {"title": "Requests"}
+    req = requests_seen[0]
+    assert req.method == "GET"
+    assert req.url.path == "/core/v2/rest/reporting/requests-day"
+    assert req.url.params["filter"] == "start=2026-01-01;end=2026-01-31;unit=day"
+
+
+def test_reporting_raw_string_data_and_quoted_name(make_client, requests_seen):
+    client = make_client(lambda r: httpx.Response(200, json=envelope("Chart", {"data": "not json"}), request=r))
+    chart = client.reporting.get("a b")
+    assert chart.data == "not json"
+    assert requests_seen[0].url.raw_path == b"/core/v2/rest/reporting/a%20b"
+    assert "filter" not in requests_seen[0].url.params

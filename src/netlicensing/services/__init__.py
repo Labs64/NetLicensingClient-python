@@ -10,6 +10,7 @@ from netlicensing.services.notification import NotificationService
 from netlicensing.services.payment_method import PaymentMethodService
 from netlicensing.services.product import ProductService
 from netlicensing.services.product_module import ProductModuleService
+from netlicensing.services.reporting import ReportingService
 from netlicensing.services.token import TokenService
 from netlicensing.services.transaction import TransactionService
 from netlicensing.services.utility import UtilityService
@@ -25,6 +26,7 @@ __all__ = [
     "PaymentMethodService",
     "ProductModuleService",
     "ProductService",
+    "ReportingService",
     "ResourceService",
     "TokenService",
     "TransactionService",

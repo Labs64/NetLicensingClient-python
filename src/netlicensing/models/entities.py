@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from decimal import Decimal
 from enum import Enum
@@ -407,6 +408,24 @@ class Country(NetLicensingModel):
     name: str | None = None
     vat_percent: LenientDecimal = Field(default=None, alias="vatPercent")
     is_eu: bool | None = Field(default=None, alias="isEu")
+
+
+class Chart(NetLicensingModel):
+    """Report chart; ``data`` is the JSON-encoded array of points, decoded when valid."""
+
+    data: list[Any] | str | None = None
+    properties_list: list[Any] | None = Field(default=None, alias="Properties")
+
+    @field_validator("data", mode="before")
+    @classmethod
+    def _decode_data(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            try:
+                decoded = json.loads(value)
+            except ValueError:
+                return value
+            return decoded if isinstance(decoded, list) else value
+        return value
 
 
 class ProductModuleValidation(NetLicensingModel):

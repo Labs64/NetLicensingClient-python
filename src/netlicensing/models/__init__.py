@@ -4,6 +4,7 @@ from netlicensing.models.base import NetLicensingModel, serialize_form
 from netlicensing.models.entities import (
     ApiKeyRole,
     Bundle,
+    Chart,
     Country,
     DiscountType,
     License,
@@ -37,6 +38,7 @@ from netlicensing.models.response import Info, InfoType, NetLicensingResponse
 __all__ = [
     "ApiKeyRole",
     "Bundle",
+    "Chart",
     "Country",
     "DiscountType",
     "Info",
