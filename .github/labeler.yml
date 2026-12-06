@@ -1,0 +1,28 @@
+api:
+  - changed-files:
+      - any-glob-to-any-file: ["src/netlicensing/services/**", "src/netlicensing/aio/**", "src/netlicensing/client.py", "src/netlicensing/async_client.py", "src/netlicensing/models/**"]
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file: [".github/**"]
+
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file: ["pyproject.toml", "uv.lock"]
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ["*.md", "docs/**", "demo/**/*.md"]
+
+testing:
+  - changed-files:
+      - any-glob-to-any-file: ["tests/**"]
+
+enhancement:
+  - head-branch: ["^feat/", "^feature/"]
+
+bug:
+  - head-branch: ["^fix/", "^bugfix/", "^hotfix/"]
+
+chore:
+  - head-branch: ["^chore/", "^refactor/"]

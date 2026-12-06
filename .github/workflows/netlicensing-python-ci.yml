@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Opt into Node.js 24 runtime for all JavaScript actions.
 # Remove once actions/checkout, actions/setup-python and codecov-action
 # ship native Node.js 24 releases (currently scheduled for June 2026).
@@ -43,6 +47,24 @@ jobs:
 
       - name: Type-check (mypy)
         run: mypy
+
+  security:
+    name: "Security audit"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install --upgrade pip && pip install -e ".[dev]" pip-audit
+
+      - name: pip-audit
+        run: pip-audit
 
   test:
     name: "Test · Python ${{ matrix.python-version }}"

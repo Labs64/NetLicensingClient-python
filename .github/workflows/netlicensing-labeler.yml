@@ -1,0 +1,51 @@
+name: Python Client - Labeler
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  label-pr:
+    name: Label Pull Request
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/labeler@v7
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          configuration-path: .github/labeler.yml
+          sync-labels: true
+
+  label-pr-title:
+    name: Label by PR Title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const title = context.payload.pull_request.title.toLowerCase();
+            const rules = [
+              { pattern: /^feat(\(.+\))?!?:/,   label: 'enhancement' },
+              { pattern: /^fix(\(.+\))?!?:/,    label: 'bug' },
+              { pattern: /^docs(\(.+\))?:/,     label: 'documentation' },
+              { pattern: /^chore(\(.+\))?:/,    label: 'chore' },
+              { pattern: /^ci(\(.+\))?:/,       label: 'ci' },
+              { pattern: /^refactor(\(.+\))?:/, label: 'refactor' },
+              { pattern: /^test(\(.+\))?:/,     label: 'testing' },
+              { pattern: /^perf(\(.+\))?:/,     label: 'performance' },
+              { pattern: /^build(\(.+\))?:/,    label: 'dependencies' },
+              { pattern: /^[a-z]+(\(.+\))?!:/,  label: 'breaking-change' },
+            ];
+            const labels = rules.filter(r => r.pattern.test(title)).map(r => r.label);
+            if (labels.length > 0) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.payload.pull_request.number,
+                labels,
+              });
+            }
