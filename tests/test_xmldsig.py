@@ -538,6 +538,7 @@ def test_inline_certificate_verifies_and_key_info_must_hold_exactly_one_certific
         "not a key",
         b"-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n",
         "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nAAAA\n",
         "-----BEGIN PUBLIC KEY-----é",
     ],
 )
@@ -764,3 +765,68 @@ def test_xpath_cost_is_bounded_in_inline_mode(monkeypatch):
         verify_signature(_inline_doc_with_filter2(4000, "//ns2:infos"))
     assert compiled == ["//ns2:infos"]
     assert time.perf_counter() - started < 5  # generous: the evaluation is linear, this only catches blow-ups
+
+
+@needs_extra
+def test_certificate_keys_load_without_touching_the_global_warning_filters():
+    import warnings
+    from pathlib import Path
+
+    from netlicensing import xmldsig
+
+    before = list(warnings.filters)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        verify_signature(fixture("xml-signed-inline-01.xml"))  # certificate with a non-positive serial number
+        inner = list(warnings.filters)
+    assert caught == []
+    assert inner[0][0] == "always"  # nothing inside verify_signature replaced the caller's filters
+    assert list(warnings.filters) == before
+    assert "catch_warnings" not in Path(xmldsig.__file__).read_text(encoding="utf-8")
+
+
+@needs_extra
+@pytest.mark.parametrize(
+    "der",
+    [
+        b"",
+        b"\x30",
+        b"\x31\x00",
+        b"\x30\x85\x00\x00\x00\x00\x01",  # 5-byte length
+        b"\x30\x80",  # indefinite length (not DER)
+        b"\x30\x05\x02\x01\x01",  # length past the end
+        b"\x30\x03\x02\x01\x01",  # tbsCertificate is not a SEQUENCE
+        b"\x30\x05\x30\x03\x02\x01\x01",  # too few fields
+        b"\x30\x0f\x30\x0d\x02\x01\x01\x30\x00\x30\x00\x30\x00\x30\x00\x02\x00",  # SPKI is not a SEQUENCE
+    ],
+)
+def test_malformed_certificate_der_is_refused(der):
+    from netlicensing.xmldsig import _spki_from_certificate
+
+    with pytest.raises(ValueError):
+        _spki_from_certificate(der)
+
+
+@needs_extra
+def test_certificate_without_version_field_is_read():
+    from cryptography.hazmat.primitives import serialization
+
+    from netlicensing.xmldsig import _spki_from_certificate
+
+    certificate = _certificate(_test_private_key())
+    spki = certificate.public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    assert _spki_from_certificate(certificate.public_bytes(serialization.Encoding.DER)) == spki
+    # The same fields without the optional [0] version: serial, algorithm, issuer, validity, subject, SPKI.
+    v1_tbs = b"\x02\x01\x01" + b"\x30\x00" * 4 + spki
+    inner = b"\x30" + _der_length(len(v1_tbs)) + v1_tbs
+    v1 = b"\x30" + _der_length(len(inner)) + inner
+    assert _spki_from_certificate(v1) == spki
+
+
+def _der_length(length: int) -> bytes:
+    if length < 0x80:
+        return bytes([length])
+    encoded = length.to_bytes((length.bit_length() + 7) // 8, "big")
+    return bytes([0x80 | len(encoded)]) + encoded

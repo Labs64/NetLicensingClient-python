@@ -27,7 +27,6 @@ import copy
 import hashlib
 import hmac
 import re
-import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, cast
@@ -452,22 +451,71 @@ def _xpath_bytes(data: bytes, encoding: str | None, reference: _Reference) -> by
         nodes = select(tree)
     except etree.XPathError as exc:
         raise _fail(f"Invalid XPath in reference: {exc}") from exc
-    if not isinstance(nodes, list) or len(nodes) != 1 or not isinstance(nodes[0], etree._Element):
-        raise _fail("The XPath Filter 2.0 expression must select exactly one element")
-    node = nodes[0]
-    if not isinstance(node.tag, str):
+    node = nodes[0] if isinstance(nodes, list) and len(nodes) == 1 else None
+    if not isinstance(node, etree._Element) or not isinstance(node.tag, str):
         raise _fail("The XPath Filter 2.0 expression must select exactly one element")
     return _c14n_subtree(node, with_comments=False)
 
 
-def _load_certificate_key(der_or_pem: bytes, *, pem: bool) -> PublicKeyTypes:
-    from cryptography import x509
+def _der_element(data: bytes, offset: int) -> tuple[int, int, int]:
+    """Read one DER TLV at ``offset``: ``(tag, content start, end)``. Raises ValueError on malformed input."""
 
-    with warnings.catch_warnings():
-        # Old certificates (e.g. in the Java fixtures) have non-positive serial numbers; cryptography warns.
-        warnings.simplefilter("ignore")
-        certificate = x509.load_pem_x509_certificate(der_or_pem) if pem else x509.load_der_x509_certificate(der_or_pem)
-    return certificate.public_key()
+    if offset + 2 > len(data):
+        raise ValueError("truncated DER")
+    tag, length, position = data[offset], data[offset + 1], offset + 2
+    if length & 0x80:
+        size = length & 0x7F
+        if size == 0 or size > 4 or position + size > len(data):
+            raise ValueError("unsupported DER length")
+        length = int.from_bytes(data[position : position + size], "big")
+        position += size
+    end = position + length
+    if end > len(data):
+        raise ValueError("DER length past the end of the data")
+    return tag, position, end
+
+
+def _spki_from_certificate(der: bytes) -> bytes:
+    """Return the SubjectPublicKeyInfo of an X.509 certificate, without parsing anything else.
+
+    Only the key is used (the certificate is never trusted), and walking the DER directly avoids
+    cryptography's certificate parser, which warns about legacy certificates (non-positive serial numbers, as
+    in the Java fixtures). Silencing that warning would need the process-wide warning filters, which is not
+    thread-safe.
+    """
+
+    tag, start, end = _der_element(der, 0)
+    if tag != 0x30:
+        raise ValueError("certificate is not a SEQUENCE")
+    tag, offset, tbs_end = _der_element(der, start)
+    if tag != 0x30:
+        raise ValueError("tbsCertificate is not a SEQUENCE")
+    fields: list[tuple[int, int, int]] = []
+    while offset < tbs_end and len(fields) < 7:
+        tag, _, field_end = _der_element(der, offset)
+        fields.append((tag, offset, field_end))
+        offset = field_end
+    if fields and fields[0][0] == 0xA0:  # explicit [0] version
+        fields = fields[1:]
+    # serialNumber, signature, issuer, validity, subject, subjectPublicKeyInfo
+    if len(fields) < 6 or fields[5][0] != 0x30:
+        raise ValueError("certificate has no subjectPublicKeyInfo")
+    return der[fields[5][1] : fields[5][2]]
+
+
+_PEM_CERTIFICATE = re.compile(rb"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----", re.DOTALL)
+
+
+def _load_certificate_key(der_or_pem: bytes, *, pem: bool) -> PublicKeyTypes:
+    from cryptography.hazmat.primitives.serialization import load_der_public_key
+
+    der = der_or_pem
+    if pem:
+        match = _PEM_CERTIFICATE.search(der_or_pem)
+        if match is None:
+            raise ValueError("no PEM certificate")
+        der = base64.b64decode(b"".join(match.group(1).split()), validate=True)
+    return load_der_public_key(_spki_from_certificate(der))
 
 
 def _load_public_key(public_key: str | bytes) -> PublicKeyTypes:
