@@ -49,6 +49,11 @@ The extra installs `lxml>=5.1` and `cryptography>=42`. The base install stays on
 Without the extra, the verifying functions raise `ImportError` with this command in the message; the
 XML envelope parser itself uses only the standard library.
 
+Python 3.16 (alpha): `cryptography` needs `cffi`, which does not build there yet, so the extra cannot be
+installed. The `dev` extra pulls `[xmldsig]` only below 3.16; on 3.16 the XML-DSig tests skip with that
+reason and `scripts/test-all.sh` measures coverage without `xmldsig.py`
+(`scripts/coverage-without-xmldsig.toml`).
+
 ## What is verified
 
 `verify_signature(xml, public_key=None)` returns `None` or raises `NetLicensingSignatureError`. It checks:
