@@ -85,7 +85,7 @@ select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC"]
 fail_under = 95
 
 [tool.mypy]
-python_version = "3.14"
+python_version = "3.11"
 packages = ["netlicensing"]
 strict = true
 warn_unused_ignores = true
