@@ -153,7 +153,7 @@ def test_request_sends_encoded_path_params_data_and_headers(run):
     assert sent.content == b"one=x&many=a&many=b"
     assert sent.headers.get_list("accept") == ["application/xml;q=0, application/json"]
     assert sent.headers["authorization"].startswith("Basic ")
-    assert sent.headers["x-requested-with"] == "XMLHttpRequest"
+    assert "x-requested-with" not in sent.headers
 
 
 @pytest.mark.parametrize("path", ["product/..", "product/%2e%2E/token", "product?x=1", "product#x", "pro\nduct"])
@@ -413,3 +413,68 @@ def test_numbers_containing_dots_are_allowed(run):
     handler = recording(seen, httpx.Response(200, json=envelope("Product", {"number": "v1..2"})))
     assert run(handler, lambda c: c.products.get("v1..2")).number == "v1..2"
     assert form_body(seen[0]) == {}
+
+
+# 1.1.1 -- request headers, non-finite Retry-After, invalid URLs
+
+
+def test_x_requested_with_is_not_sent_unless_the_caller_asks(run):
+    seen: list[httpx.Request] = []
+    handler = recording(seen, httpx.Response(200, json={}))
+    run(handler, lambda c: c.request("GET", "product"))
+    run(handler, lambda c: c.request("GET", "product"), headers={"X-Requested-With": "XMLHttpRequest"})
+    assert "x-requested-with" not in seen[0].headers
+    assert seen[1].headers["x-requested-with"] == "XMLHttpRequest"
+
+
+@pytest.mark.parametrize("value", ["inf", "1e999", "Infinity"])
+def test_non_finite_retry_after_is_not_retried_and_reported_as_none(run, value):
+    seen: list[httpx.Request] = []
+    handler = recording(seen, httpx.Response(429, headers={"Retry-After": value}))
+    with pytest.raises(NetLicensingRateLimitError) as caught:
+        run(handler, lambda c: c.request("GET", "product"))
+    assert len(seen) == 1
+    assert caught.value.retry_after is None
+
+
+# Neither a password in the base URL nor a token number may show up. The second URL makes httpx quote
+# part of the password in its own message ("Invalid port").
+PASSWORD = "hunter2secret"
+BAD_BASE_URLS = [f"http://user:{PASSWORD}@[::1/core", f"http://user:{PASSWORD}/x@example.test/core"]
+TOKEN_NUMBER = "0b6f1c52-token-number"
+
+
+def _assert_safe_url_error(error: BaseException) -> None:
+    assert isinstance(error, NetLicensingValidationError)
+    assert error.__cause__ is None and error.__context__ is None
+    text = "".join(traceback.format_exception(error))
+    assert PASSWORD not in text and TOKEN_NUMBER not in text
+
+
+@pytest.mark.parametrize("client_cls", [NetLicensingClient, AsyncNetLicensingClient])
+@pytest.mark.parametrize("base_url", BAD_BASE_URLS)
+def test_invalid_base_url_is_refused_at_construction(client_cls, base_url):
+    with pytest.raises(NetLicensingError) as caught:
+        client_cls(api_key=API_KEY, base_url=base_url)
+    _assert_safe_url_error(caught.value)
+
+
+@pytest.mark.parametrize("flavor", ["sync", "async"])
+@pytest.mark.parametrize("base_url", BAD_BASE_URLS)
+def test_invalid_url_on_an_injected_pool_is_wrapped_and_not_retried(flavor, base_url):
+    seen: list[httpx.Request] = []
+    transport = httpx.MockTransport(recording(seen, httpx.Response(200, json={})))
+    options: dict[str, Any] = {"api_key": API_KEY, "base_url": base_url}
+
+    async def send_async() -> None:
+        async with httpx.AsyncClient(transport=transport) as pool:
+            await AsyncNetLicensingClient(http_client=pool, **options).tokens.get(TOKEN_NUMBER)
+
+    with pytest.raises(NetLicensingError) as caught:
+        if flavor == "sync":
+            with httpx.Client(transport=transport) as pool:
+                NetLicensingClient(http_client=pool, **options).tokens.get(TOKEN_NUMBER)
+        else:
+            asyncio.run(send_async())
+    _assert_safe_url_error(caught.value)
+    assert seen == []

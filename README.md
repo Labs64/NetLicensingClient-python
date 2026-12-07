@@ -119,7 +119,8 @@ was never sent (connection or pool failure), so a write is not repeated. Errors 
 (`netlicensing.exceptions`).
 
 HTTP errors carry `status_code`, `error_id`, `infos` (all types), `retry_after` and `is_netlicensing_response`
-(`False` when a gateway or proxy answered). Their message, `url` and `infos` mask token numbers and credentials.
+(`False` when a gateway or proxy answered). `retry_after` is a finite number of seconds or `None`. A malformed
+`base_url` raises `NetLicensingValidationError`. Their message, `url` and `infos` mask token numbers and credentials.
 `payload` and `__cause__` may hold raw data: do not show them to users. For `/token/...` requests the `__cause__` of
 network errors is a masked copy, so tracebacks do not contain the number. `httpx` itself logs request URLs at `INFO`
 level, including token numbers, and error trackers that capture local variables can record them too.

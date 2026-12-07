@@ -17,6 +17,7 @@ from netlicensing._core import (
     build_raw_request,
     build_request,
     check_response,
+    guard_url,
     http_client_options,
     next_action,
     prepare_request,
@@ -77,7 +78,7 @@ class NetLicensingClient:
         self._install_services()
 
     def _build_http_client(self, *, transport: httpx.BaseTransport | None = None) -> httpx.Client:
-        return httpx.Client(**http_client_options(self.config, _CLIENT_VERSION), transport=transport)
+        return guard_url(lambda: httpx.Client(**http_client_options(self.config, _CLIENT_VERSION), transport=transport))
 
     def _install_services(self) -> None:
         from netlicensing.services import (

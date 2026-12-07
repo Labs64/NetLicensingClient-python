@@ -18,6 +18,7 @@ from netlicensing._core import (
     build_raw_request,
     build_request,
     check_response,
+    guard_url,
     http_client_options,
     next_action,
     prepare_request,
@@ -71,8 +72,8 @@ class AsyncNetLicensingClient:
             headers=headers,
         )
         self._owns_http_client = http_client is None
-        self._http = http_client or httpx.AsyncClient(
-            **http_client_options(self.config, _CLIENT_VERSION), transport=transport
+        self._http = http_client or guard_url(
+            lambda: httpx.AsyncClient(**http_client_options(self.config, _CLIENT_VERSION), transport=transport)
         )
         self._install_services()
 

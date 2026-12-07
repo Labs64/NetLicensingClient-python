@@ -14,6 +14,7 @@ from netlicensing import (
     Chart,
     LicenseType,
     LicensingModel,
+    NetLicensingAuthError,
     NetLicensingClient,
     NetLicensingHTTPError,
     NetLicensingNotFoundError,
@@ -33,6 +34,15 @@ def test_temporary_api_key_roundtrip(live_client: NetLicensingClient, cleanup_re
     cleanup_registry.register("tokens", token.number, force_cascade=False)
     with NetLicensingClient(api_key=token.number, base_url=live_client.config.base_url, retries=1) as api_client:
         assert api_client.products.list().items is not None
+
+
+def test_invalid_api_key_gets_the_netlicensing_error(live_client: NetLicensingClient) -> None:
+    key = "00000000-0000-0000-0000-000000000000"
+    with NetLicensingClient(api_key=key, base_url=live_client.config.base_url, retries=0) as api_client:
+        caught = pytest.raises(NetLicensingAuthError, api_client.products.list)
+    assert caught.value.error_id == "401"
+    assert caught.value.is_netlicensing_response is True
+    assert "Unauthorized" in str(caught.value)
 
 
 def test_end_to_end_sync(live_client: NetLicensingClient, cleanup_registry: CleanupRegistry) -> None:

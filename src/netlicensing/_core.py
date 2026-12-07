@@ -132,6 +132,12 @@ def parse_retry_after(value: str | None, *, now: datetime | None = None) -> floa
     return seconds  # may be inf: always exceeds any finite cap
 
 
+def _finite(seconds: float | None) -> float | None:
+    """The public ``retry_after``: ``inf`` only serves the retry policy, and callers cannot ``int()`` it."""
+
+    return seconds if seconds is not None and math.isfinite(seconds) else None
+
+
 _FORM_CONTENT_TYPE = "application/x-www-form-urlencoded"
 _SUCCESS_STATUS = frozenset(range(200, 300))
 
@@ -278,9 +284,10 @@ def make_call(
 
 
 def build_default_headers(config: NetLicensingConfig, client_version: str) -> dict[str, str]:
+    # No ``X-Requested-With: XMLHttpRequest``: it makes the API answer 401 without a body (and without the
+    # ``WWW-Authenticate`` challenge, which ``httpx`` ignores anyway), hiding the "Unauthorized" error info.
     return {
         "Accept": "application/json",
-        "X-Requested-With": "XMLHttpRequest",
         "User-Agent": f"NetLicensing/Python {client_version}",
         **dict(config.headers),
     }
@@ -329,6 +336,20 @@ def request_kwargs(config: NetLicensingConfig, client_version: str, spec: Reques
     return kwargs
 
 
+def guard_url(build: Callable[[], T]) -> T:
+    """Run ``build``, turning ``httpx.InvalidURL`` into a :class:`NetLicensingValidationError`.
+
+    ``httpx`` quotes parts of the URL, possibly of a password, so its error is neither chained nor kept as context:
+    the new one is raised outside the ``except`` block.
+    """
+
+    try:
+        return build()
+    except httpx.InvalidURL:
+        pass
+    raise NetLicensingValidationError("invalid request URL: check base_url and the request path")
+
+
 def prepare_request(
     client: httpx.Client | httpx.AsyncClient, config: NetLicensingConfig, client_version: str, spec: RequestSpec
 ) -> tuple[httpx.Request, dict[str, Any]]:
@@ -341,7 +362,9 @@ def prepare_request(
 
     options = request_kwargs(config, client_version, spec)
     auth = options.pop("auth", None)
-    request = client.build_request(spec.method, params=spec.params, data=spec.data, json=spec.json, **options)
+    request = guard_url(
+        lambda: client.build_request(spec.method, params=spec.params, data=spec.data, json=spec.json, **options)
+    )
     if "cookie" not in options["headers"]:
         request.headers.pop("cookie", None)
     send_options: dict[str, Any] = {"follow_redirects": False}
@@ -431,7 +454,7 @@ def _http_error(
             }
             for info in infos or []
         ],
-        retry_after=parse_retry_after(response.headers.get("Retry-After")),
+        retry_after=_finite(parse_retry_after(response.headers.get("Retry-After"))),
         is_netlicensing_response=_is_envelope(payload),
     )
 
