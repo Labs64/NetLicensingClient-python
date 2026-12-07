@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from netlicensing._core import RawResponse
 from netlicensing._version import __version__
 from netlicensing.async_client import AsyncNetLicensingClient
 from netlicensing.client import NetLicensing, NetLicensingClient
@@ -14,6 +15,7 @@ from netlicensing.exceptions import (
     NetLicensingNotFoundError,
     NetLicensingPaymentRequiredError,
     NetLicensingRateLimitError,
+    NetLicensingResponseError,
     NetLicensingSignatureError,
     NetLicensingTimeoutError,
     NetLicensingValidationError,
@@ -75,6 +77,7 @@ __all__ = [
     "NetLicensingNotFoundError",
     "NetLicensingPaymentRequiredError",
     "NetLicensingRateLimitError",
+    "NetLicensingResponseError",
     "NetLicensingNetworkError",
     "NetLicensingSignatureError",
     "NetLicensingTimeoutError",
@@ -88,6 +91,7 @@ __all__ = [
     "Product",
     "ProductDiscount",
     "ProductModule",
+    "RawResponse",
     "ReportingService",
     "TimeVolumePeriod",
     "Token",

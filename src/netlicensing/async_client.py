@@ -12,13 +12,15 @@ import httpx
 from netlicensing._core import (
     ABOUT,
     Call,
+    RawResponse,
     RequestSpec,
     RetryPolicy,
+    build_raw_request,
     build_request,
     check_response,
     http_client_options,
     next_action,
-    request_kwargs,
+    prepare_request,
 )
 from netlicensing.client import _CLIENT_VERSION
 from netlicensing.config import NetLicensingConfig
@@ -56,7 +58,7 @@ class AsyncNetLicensingClient:
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.config = config or NetLicensingConfig.from_env(
-            api_key=api_key or nlic_apikey,
+            api_key=api_key if api_key is not None else nlic_apikey,
             username=username,
             password=password,
             vendor_number=vendor_number,
@@ -124,6 +126,27 @@ class AsyncNetLicensingClient:
     ) -> None:
         await self.aclose()
 
+    async def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: Mapping[str, Any] | None = None,
+        data: Mapping[str, str | list[str]] | None = None,
+        headers: Mapping[str, str] | None = None,
+        retry: bool = True,
+    ) -> RawResponse:
+        """Send one API request and return status, headers and the JSON envelope unchanged.
+
+        Auth, headers, timeouts, retries and exceptions are those of the services. ``path`` is relative to the
+        base URL and already percent-encoded. Only JSON is supported: a success response with any other body raises
+        ``NetLicensingResponseError``, whatever ``Accept`` header was passed.
+        """
+
+        spec = build_raw_request(method, path, params=params, data=data, headers=headers, retry=retry)
+        result: RawResponse = await self._send(spec)
+        return result
+
     async def _request(
         self,
         method: str,
@@ -162,13 +185,8 @@ class AsyncNetLicensingClient:
         policy = RetryPolicy.from_config(self.config, retry=spec.retry)
         for attempt in range(max(policy.retries, 0) + 1):
             try:
-                response = await self._http.request(
-                    spec.method,
-                    params=spec.params,
-                    data=spec.data,
-                    json=spec.json,
-                    **request_kwargs(self.config, _CLIENT_VERSION, spec),
-                )
+                request, send_options = prepare_request(self._http, self.config, _CLIENT_VERSION, spec)
+                response = await self._http.send(request, **send_options)
             except httpx.RequestError as exc:
                 decision = next_action(policy, spec, attempt, exc=exc)
             else:

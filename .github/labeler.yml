@@ -12,7 +12,7 @@ dependencies:
 
 documentation:
   - changed-files:
-      - any-glob-to-any-file: ["*.md", "docs/**", "demo/**/*.md"]
+      - any-glob-to-any-file: ["*.md", "demo/**/*.md"]
 
 testing:
   - changed-files:

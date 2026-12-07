@@ -22,8 +22,8 @@ from netlicensing import (
     NetLicensingNotFoundError,
     NetLicensingPaymentRequiredError,
     NetLicensingRateLimitError,
+    NetLicensingResponseError,
     NetLicensingTimeoutError,
-    NetLicensingValidationError,
     NotificationProtocol,
     TokenType,
     TransactionStatus,
@@ -553,5 +553,5 @@ async def test_async_invalid_json_body_maps_to_typed_errors(make_async_client):
     with pytest.raises(NetLicensingHTTPError) as exc_info:
         await make_async_client(bad(400)).products.get("P-1")
     assert exc_info.value.status_code == 400
-    with pytest.raises(NetLicensingValidationError, match="invalid JSON"):
+    with pytest.raises(NetLicensingResponseError, match="invalid JSON"):
         await make_async_client(bad(200)).products.get("P-1")

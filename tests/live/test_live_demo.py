@@ -1,4 +1,4 @@
-"""Opt-in live suite against the public demo vendor (``NETLICENSING_LIVE_DEMO=1``); see docs/testing.md."""
+"""Opt-in live suite against the public demo vendor (``NETLICENSING_LIVE_DEMO=1``)."""
 
 from __future__ import annotations
 

@@ -7,6 +7,8 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from netlicensing.exceptions import NetLicensingValidationError
+
 DEFAULT_BASE_URL = "https://go.netlicensing.io/core/v2/rest"
 DEFAULT_TIMEOUT = 30.0
 DEFAULT_CONNECT_TIMEOUT = 10.0
@@ -20,7 +22,8 @@ class NetLicensingConfig:
     """Immutable NetLicensing client configuration.
 
     Values can be passed explicitly to :class:`netlicensing.NetLicensingClient`
-    or loaded from environment variables with :meth:`from_env`.
+    or loaded from environment variables with :meth:`from_env`. Constructing this class directly reads no
+    environment variables.
     """
 
     base_url: str = DEFAULT_BASE_URL
@@ -37,6 +40,7 @@ class NetLicensingConfig:
     headers: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        _refuse_empty_api_key(self.api_key)
         object.__setattr__(self, "base_url", self.base_url.rstrip("/"))
         if not (math.isfinite(self.max_retry_after) and self.max_retry_after >= 0):
             raise ValueError("max_retry_after must be a finite number >= 0")
@@ -60,6 +64,7 @@ class NetLicensingConfig:
     ) -> NetLicensingConfig:
         """Build configuration from explicit arguments and environment defaults."""
 
+        _refuse_empty_api_key(api_key)  # before ``or`` below would replace "" with the environment
         return cls(
             base_url=base_url or os.getenv("NETLICENSING_BASE_URL") or DEFAULT_BASE_URL,
             api_key=api_key or os.getenv("NETLICENSING_API_KEY") or None,
@@ -84,6 +89,11 @@ class NetLicensingConfig:
     @property
     def has_auth(self) -> bool:
         return bool(self.api_key or (self.username and self.password))
+
+
+def _refuse_empty_api_key(api_key: str | None) -> None:
+    if api_key is not None and not api_key.strip():
+        raise NetLicensingValidationError("api_key must not be empty; use None for no API key")
 
 
 def _float_env(name: str, default: float) -> float:

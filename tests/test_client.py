@@ -11,8 +11,8 @@ from netlicensing import (
     NetLicensingClient,
     NetLicensingHTTPError,
     NetLicensingNetworkError,
+    NetLicensingResponseError,
     NetLicensingTimeoutError,
-    NetLicensingValidationError,
 )
 from netlicensing.config import NetLicensingConfig
 from tests.conftest import envelope, validation_envelope
@@ -235,7 +235,7 @@ def test_400_not_found_info_maps_to_not_found_error(make_client):
         client.products.get("P-1")
     assert exc_info.value.error_id == "NotFoundException"
     assert exc_info.value.status_code == 400
-    assert exc_info.value.infos == [{"id": "NotFoundException", "value": "gone"}]
+    assert exc_info.value.infos == [{"id": "NotFoundException", "type": "ERROR", "value": "gone"}]
 
 
 def test_400_other_error_id_stays_plain_http_error(make_client):
@@ -422,5 +422,5 @@ def test_invalid_json_body_maps_to_typed_errors(make_client):
     with pytest.raises(NetLicensingHTTPError) as exc_info:
         make_client(bad(400)).products.get("P-1")
     assert exc_info.value.status_code == 400
-    with pytest.raises(NetLicensingValidationError, match="invalid JSON"):
+    with pytest.raises(NetLicensingResponseError, match="invalid JSON"):
         make_client(bad(200)).products.get("P-1")

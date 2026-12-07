@@ -5,6 +5,7 @@ import contextlib
 import httpx
 import pytest
 
+from netlicensing import NetLicensingValidationError
 from tests.conftest import envelope, page_envelope
 
 
@@ -21,15 +22,11 @@ def test_number_with_slash_is_encoded(make_client, requests_seen):
     assert _raw(requests_seen[0]).endswith("/product/A%2FB%20C")
 
 
-def test_dot_segments_cannot_escape(make_client, requests_seen):
-    make_client(_ok).products.get("../x")
-    assert _raw(requests_seen[0]) == "/core/v2/rest/product/..%2Fx"
-    requests_seen.clear()
-    make_client(_ok).products.get("..")
-    assert _raw(requests_seen[0]) == "/core/v2/rest/product/%2E%2E"
-    requests_seen.clear()
-    make_client(_ok).products.get(".")
-    assert _raw(requests_seen[0]) == "/core/v2/rest/product/%2E"
+@pytest.mark.parametrize("number", ["../x", "..", "."])
+def test_dot_segments_cannot_escape(make_client, requests_seen, number):
+    with pytest.raises(NetLicensingValidationError):
+        make_client(_ok).products.get(number)
+    assert requests_seen == []
 
 
 def test_query_and_fragment_chars_stay_in_path(make_client, requests_seen):

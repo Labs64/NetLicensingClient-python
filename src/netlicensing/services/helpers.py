@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote
 
+from netlicensing._core import is_dot_segment
 from netlicensing.exceptions import NetLicensingValidationError
 from netlicensing.models.base import FormValue, NetLicensingModel, serialize_form
 
@@ -43,7 +44,7 @@ def quote_segment(value: str) -> str:
     if not text.strip():
         # ``GET /product/`` is the list endpoint: an empty number must never silently turn into one.
         raise NetLicensingValidationError("an entity number must not be empty")
-    encoded = quote(text, safe="")
-    if encoded and set(encoded) == {"."}:
-        return encoded.replace(".", "%2E")
-    return encoded
+    if is_dot_segment(text):
+        # Even encoded, a proxy or servlet container may decode and resolve it to another endpoint.
+        raise NetLicensingValidationError("an entity number must not be a '.' or '..' path segment")
+    return quote(text, safe="")

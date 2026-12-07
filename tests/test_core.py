@@ -26,8 +26,8 @@ from netlicensing.exceptions import (
     NetLicensingNotFoundError,
     NetLicensingPaymentRequiredError,
     NetLicensingRateLimitError,
+    NetLicensingResponseError,
     NetLicensingTimeoutError,
-    NetLicensingValidationError,
 )
 
 POLICY = RetryPolicy(retries=2, backoff=0.25, max_retry_after=60.0)
@@ -50,8 +50,10 @@ def test_non_retryable_status_not_retried():
     assert not POLICY.should_retry("GET", 404, 0)
 
 
-def test_network_errors_retry_for_all_methods():
-    assert POLICY.should_retry("POST", None, 0, network_error=True)
+def test_network_errors_retry_writes_only_when_never_sent():
+    assert POLICY.should_retry("GET", None, 0, network_error=True)
+    assert not POLICY.should_retry("POST", None, 0, network_error=True)
+    assert POLICY.should_retry("POST", None, 0, network_error=True, not_sent=True)
 
 
 def test_attempts_capped_at_retries_plus_one():
@@ -282,10 +284,8 @@ def test_check_response_403_gateway_html_is_generic_http_error():
     error = exc_info.value
     assert type(error) is NetLicensingHTTPError
     assert error.status_code == 403
-    assert "non-NetLicensing response (gateway/proxy?)" in str(error)
-    assert "403 Forbidden" in str(error)
-    assert len(str(error)) < 400
-    assert isinstance(error.payload, str) and len(error.payload) <= 200
+    assert str(error) == "HTTP 403: non-NetLicensing response (gateway/proxy?)"
+    assert error.payload == response.text
 
 
 def test_check_response_403_plain_text_is_generic_http_error():
@@ -330,6 +330,6 @@ def test_check_response_invalid_json_on_error_status_raises_typed_http_error():
     assert exc_info.value.status_code == 502
 
 
-def test_check_response_invalid_json_on_success_raises_validation_error():
-    with pytest.raises(NetLicensingValidationError, match="invalid JSON in response"):
+def test_check_response_invalid_json_on_success_raises_response_error():
+    with pytest.raises(NetLicensingResponseError, match="invalid JSON in response"):
         check_response(_bad_json_response(200), RequestSpec("GET", "product"))

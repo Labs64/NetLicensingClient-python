@@ -25,12 +25,12 @@ This document gives Claude Code everything it needs to navigate, modify, and ext
 src/netlicensing/
 ├── __init__.py          # All public symbols re-exported here
 ├── _version.py          # __version__ read from installed metadata; the version itself is the git tag (hatch-vcs)
-├── _core.py             # Sans-I/O core: RequestSpec, Call[T], check_response, RetryPolicy, next_action
+├── _core.py             # Sans-I/O core: RequestSpec, Call[T], RawResponse, check_response, RetryPolicy, next_action, redaction
 ├── client.py            # NetLicensingClient — the sync client
 ├── async_client.py      # AsyncNetLicensingClient — the async twin (same kwargs/services, awaitable)
 ├── config.py            # NetLicensingConfig (frozen dataclass) + env-var helpers
 ├── exceptions.py        # Full exception hierarchy (incl. NetLicensingSignatureError)
-├── xmldsig.py           # XML-DSig verification (extra [xmldsig]); see docs/xmldsig.md
+├── xmldsig.py           # XML-DSig verification (extra [xmldsig])
 ├── _xml.py              # Safe stdlib XML parsing (DOCTYPE/entities refused) for envelopes and xmldsig
 ├── py.typed             # PEP 561 marker — do not delete
 ├── models/
@@ -71,19 +71,18 @@ tests/
 ├── test_async_client.py # Async client: table of every async service method, retries, lifecycle, gather
 ├── test_async_parity.py # Every public sync method has an async twin with the same signature
 ├── test_dispatch.py     # sync_method/async_method metadata and guards
+├── test_transport_requirements.py # No repeated writes, client.request(), secret masking, shared-pool cookies (sync + async)
 ├── test_new_fields.py   # Typed spec fields and read-only to_form() exclusions
 ├── test_spec_coverage.py # Every OpenAPI operation maps to a client method
 ├── test_demo.py         # demo/app.py subcommands against MockTransport (incl. lifecycle)
 ├── test_version.py      # netlicensing.__version__ equals the installed distribution version
-├── test_docs_examples.py # Runs the usage examples of docs/architecture.md
 ├── test_xml_envelope.py # XML envelope -> JSON-shaped dict, unsafe XML refused
 ├── test_xmldsig.py      # Java XMLDSigValidatorCustomTest parity + adversarial cases
 ├── test_xmldsig_online.py # validate(public_key=...) sync/async, fail-closed, XML error mapping
-├── test_xmldsig_docs.py # Runs the examples of docs/xmldsig.md
 ├── xmldsig_helpers.py   # Test signer (test key only) and skip marker for the xmldsig extra
 ├── fixtures/xmldsig/    # Java client fixtures (Apache-2.0), see its README.md
 ├── fixtures/netlicensing.yaml # Committed OpenAPI 3.1.1 spec used by test_spec_coverage.py
-├── test_doc_snippets.py # Runs the <!-- check --> blocks of README and the guides
+├── test_doc_snippets.py # Runs the <!-- check --> blocks of the README
 └── live/                # Live demo:demo suite; skipped unless NETLICENSING_LIVE_DEMO=1
 
 demo/
@@ -111,7 +110,7 @@ pytest                          # full offline suite (live tests skip)
 pytest tests/test_services.py   # only service tests
 pytest -k "token"               # filter by name
 pytest --no-cov                 # skip coverage (faster)
-NETLICENSING_LIVE_DEMO=1 pytest tests/live  # live API tests (see docs/testing.md)
+NETLICENSING_LIVE_DEMO=1 pytest tests/live  # live API tests
 ```
 
 Coverage is reported automatically (`--cov=src/netlicensing --cov-report=term-missing`).  
@@ -135,8 +134,10 @@ Key points:
 - Wraps `httpx.Client` — **synchronous only**
 - Auth is HTTP Basic: API key → `BasicAuth("apiKey", key)`, username/password → `BasicAuth(username, password)`
 - All 14 services are installed as attributes in `_install_services()`
-- `_send(spec)` is the **single HTTP gateway**; services build a `Call` (request + parser) and run it via `_execute(call)`; `_request(method, path, ...)` remains as a low-level helper. `AsyncNetLicensingClient` mirrors all of this with `await` (see `docs/architecture.md`)
-- Retry loop (policy in `_core.RetryPolicy`): max `config.retries + 1` attempts; waits `Retry-After` when present, else `config.retry_backoff * 2^min(attempt, 30)` seconds capped at `max(max_retry_after, retry_backoff)`; a `Retry-After` above `config.max_retry_after` (spec says 300 s) is not waited out: the error is raised at once with `.retry_after` set; retries on timeout, network errors, and `{408, 429, 500, 502, 503, 504}` for idempotent methods only (`GET`, `HEAD`, `OPTIONS`)
+- `_send(spec)` is the **single HTTP gateway**; services build a `Call` (request + parser) and run it via `_execute(call)`; `_request(method, path, ...)` remains as a low-level helper. `AsyncNetLicensingClient` mirrors all of this with `await`
+- Retry loop (policy in `_core.RetryPolicy`): max `config.retries + 1` attempts; waits `Retry-After` when present, else `config.retry_backoff * 2^min(attempt, 30)` seconds capped at `max(max_retry_after, retry_backoff)`; a `Retry-After` above `config.max_retry_after` (spec says 300 s) is not waited out: the error is raised at once with `.retry_after` set; idempotent methods (`GET`, `HEAD`, `OPTIONS`) retry on timeout, network errors and `{408, 429, 500, 502, 503, 504}`; other methods only when the request was never sent (`ConnectError`, `ConnectTimeout`, `PoolTimeout`)
+- `client.request(method, path, *, params, data, headers, retry)` is the public low-level call: returns `RawResponse(status_code, headers, payload)` with the JSON envelope unchanged; `path` is already percent-encoded
+- Requests go through `_core.prepare_request()`: cookies stored on the `httpx` client are never sent and redirects are never followed (safe for a pool shared between tenants)
 - `_core.check_response()` raises on non-2xx AND on 2xx responses that contain ERROR-level infos in the envelope
 - `NetLicensing` is an alias for `NetLicensingClient` (backwards compat)
 - Shortcuts: `client.validate(...)`, `client.get_licensee(...)`, `client.delete_licensee(...)`
@@ -173,11 +174,16 @@ NetLicensingError
 │   ├── NetLicensingAuthError       # 401 / 403
 │   ├── NetLicensingNotFoundError   # first ERROR info id == NotFoundException (any status; spec returns 400)
 │   ├── NetLicensingPaymentRequiredError  # 402
-│   └── NetLicensingRateLimitError  # 429; .retry_after (seconds | None)
+│   ├── NetLicensingRateLimitError  # 429
+│   └── NetLicensingResponseError   # success status, body is not the expected JSON
 └── NetLicensingValidationError     # Client-side parse / missing item
 ```
 
-`NetLicensingHTTPError` carries: `status_code`, `payload`, `method`, `url`, `request_id`, `error_id` (first ERROR info id) and `infos` (`[{"id", "value"}]` for every ERROR info). A plain 404 is NOT NotFound (it means unknown endpoint). ERROR infos inside a 2xx envelope are mapped the same way.
+`NetLicensingHTTPError` carries: `status_code`, `payload`, `method`, `url`, `request_id`, `error_id` (first ERROR info id), `infos` (`{"id", "type", "value"}` for every info), `retry_after` and `is_netlicensing_response`. A plain 404 is NOT NotFound (it means unknown endpoint). ERROR infos inside a 2xx envelope are mapped the same way.
+
+Exception text must stay safe to show: `str()`, `repr()`, `url` and `infos` mask `/token/<number>` and the request's credentials, and a body that is not a NetLicensing envelope is replaced by a fixed message. Only `payload` and `__cause__` hold raw data.
+
+---
 
 ### 4. Models (`models/`)
 
@@ -217,7 +223,7 @@ Key helpers:
 
 ### 5. Services (`services/`)
 
-Each operation is written once as `XCalls._prepare_<name>(self, /, ...) -> Call[T]` (no I/O); `XService` and `AsyncXService` expose it with `<name> = sync_method(...)` / `async_method(...)`. Details and rationale: `docs/architecture.md`.
+Each operation is written once as `XCalls._prepare_<name>(self, /, ...) -> Call[T]` (no I/O); `XService` and `AsyncXService` expose it with `<name> = sync_method(...)` / `async_method(...)`.
 
 **`ResourceService[ModelT]`** (`services/base.py`) — generic base for all resource services (shared logic in `ResourceCalls`, async twin `AsyncResourceService`):
 
@@ -423,7 +429,7 @@ Always use the Python snake_case name in service method kwargs; these are transl
 
 7. **`ValidationParameters.to_form()`** is the most complex serializer — it inlines `licensee_properties` at the top level and emits `productModuleNumber{i}` / `{key}{i}` indexed fields for `product_module_parameters`.
 
-8. **Retry only on idempotent methods** — status-code-based retry (`408`, `429`, `5xx`) applies only to `GET`, `HEAD`, `OPTIONS`. Network/timeout errors retry on all methods. 429 on a POST is never retried, so a write cannot be duplicated. `Retry-After` is parsed as seconds or HTTP-date; invalid values fall back to exponential backoff.
+8. **Writes are not repeated** — a `POST`/`DELETE` is retried only when it was never sent (`ConnectError`, `ConnectTimeout`, `PoolTimeout`); status-code retries (`408`, `429`, `5xx`) apply only to `GET`, `HEAD`, `OPTIONS`. `Retry-After` is parsed as seconds or HTTP-date; invalid values fall back to exponential backoff.
 
 9. **`_parse_payload()` tries JSON even without `Content-Type: application/json`** — some NetLicensing error responses omit the content type header; the fallback attempt ensures they're still parsed.
 

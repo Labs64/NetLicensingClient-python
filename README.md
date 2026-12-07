@@ -114,7 +114,30 @@ except NetLicensingError as error:  # network, HTTP, validation and signature er
     print("failed:", error)
 ```
 
-Idempotent requests are retried with backoff and `Retry-After`; writes are never retried on a status code. Errors derive from `NetLicensingError` (`netlicensing.exceptions`).
+Idempotent requests are retried with backoff and `Retry-After`. `POST` and `DELETE` are retried only when the request
+was never sent (connection or pool failure), so a write is not repeated. Errors derive from `NetLicensingError`
+(`netlicensing.exceptions`).
+
+HTTP errors carry `status_code`, `error_id`, `infos` (all types), `retry_after` and `is_netlicensing_response`
+(`False` when a gateway or proxy answered). Their message, `url` and `infos` mask token numbers and credentials.
+`payload` and `__cause__` may hold raw data: do not show them to users. For `/token/...` requests the `__cause__` of
+network errors is a masked copy, so tracebacks do not contain the number. `httpx` itself logs request URLs at `INFO`
+level, including token numbers, and error trackers that capture local variables can record them too.
+
+## Raw requests
+
+`client.request()` returns the JSON envelope unchanged, with the same auth, retries and exceptions as the services.
+`await` it on `AsyncNetLicensingClient`. The path is relative to the base URL and already percent-encoded. Only JSON is
+supported: a success response with any other body raises `NetLicensingResponseError`, whatever `Accept` header you pass.
+
+<!-- check -->
+```python
+from netlicensing import NetLicensingClient
+
+client = NetLicensingClient(api_key="YOUR_API_KEY")
+response = client.request("GET", "product", params={"filter": "active=true"})
+print(response.status_code, response.payload)  # payload is None for an empty body
+```
 
 ## Configuration
 
@@ -130,7 +153,12 @@ Constructor arguments win over environment variables, which win over the default
 | `NETLICENSING_VERIFY` | `true` (TLS verification) |
 
 `NETLICENSING_VENDOR_NUMBER` is read into the config as well. To share a connection pool or add a transport, pass
-`http_client=` or `transport=`.
+`http_client=` or `transport=`. An injected `http_client` is never closed, a client's credentials are applied per
+request, and cookies stored on the pool are not sent, so tenants can share one pool. Give the shared pool no `auth` or
+`Authorization` header of its own: a client without credentials would send it. Redirects are not followed.
+
+`NetLicensingConfig(...)` constructed directly reads no environment variables; pass it as `config=` when nothing may
+come from the environment. An empty `api_key` raises instead of falling back.
 
 ## Signed validation responses
 
