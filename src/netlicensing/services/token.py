@@ -90,12 +90,14 @@ class TokenCalls(ResourceCalls[Token]):
         *,
         api_key_role: ApiKeyRole | str = ApiKeyRole.LICENSEE,
         licensee_number: str | None = None,
+        private_key: str | None = None,
         **properties: Any,
     ) -> Call[Token]:
         return self._prepare_create(
             token_type=TokenType.APIKEY,
             licensee_number=licensee_number,
             apiKeyRole=api_key_role,
+            privateKey=private_key,
             **properties,
         )
 

@@ -163,6 +163,7 @@ def test_typed_fields_parse_and_roundtrip():
     assert lic.to_form()["parentFeature"] == "L-0"
     tok = Token.model_validate(TOK_FORM)
     assert tok.private_key == "KEY"
+    assert "KEY" not in repr(tok) and "KEY" not in str(tok)
     assert tok.to_form()["privateKey"] == "KEY"
     assert Product.model_validate({"vatMode": "GROSS"}).vat_mode == VatMode.GROSS
 

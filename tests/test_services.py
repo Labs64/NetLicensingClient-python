@@ -315,6 +315,7 @@ def test_token_create_api_key_token(make_client, requests_seen):
         assert body["tokenType"] == "APIKEY"
         assert body["apiKeyRole"] == "ROLE_APIKEY_LICENSEE"
         assert body["licenseeNumber"] == "CUST-1"
+        assert body["privateKey"] == "MIIBVAIBADANBgkqhkiG9w0BAQEFAASCAT4wggE6AgEAAkEA"
         return httpx.Response(
             200,
             json=envelope("Token", {"number": "AK-1", "tokenType": "APIKEY", "apiKeyRole": "ROLE_APIKEY_LICENSEE"}),
@@ -322,7 +323,11 @@ def test_token_create_api_key_token(make_client, requests_seen):
         )
 
     client = make_client(handler)
-    token = client.tokens.create_api_key_token(api_key_role=ApiKeyRole.LICENSEE, licensee_number="CUST-1")
+    token = client.tokens.create_api_key_token(
+        api_key_role=ApiKeyRole.LICENSEE,
+        licensee_number="CUST-1",
+        private_key="MIIBVAIBADANBgkqhkiG9w0BAQEFAASCAT4wggE6AgEAAkEA",
+    )
     assert token.number == "AK-1"
     assert token.api_key_role == ApiKeyRole.LICENSEE
 

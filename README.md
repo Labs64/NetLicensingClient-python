@@ -77,7 +77,9 @@ async def validate(api_key: str, licensee: str) -> bool:
 Errors carry `status_code`, `error_id`, `infos` and `retry_after` (see `netlicensing.exceptions`).
 
 Without credentials, `python demo/app.py lifecycle` runs a full create / validate / clean-up round trip against the
-public `demo:demo` account (see [demo/README.md](https://github.com/Labs64/NetLicensingClient-python/blob/master/demo/README.md)).
+public `demo:demo` account, and `python demo/app.py signed-validate` runs the signed online validation end to end
+(key pair, API key, verification); see
+[demo/README.md](https://github.com/Labs64/NetLicensingClient-python/blob/master/demo/README.md).
 
 ## Features
 
@@ -135,10 +137,16 @@ Constructor arguments win over environment variables, which win over the default
 NetLicensing can sign validation responses ([how signing works](https://netlicensing.io/wiki/signing-the-response)).
 The client verifies the XML-DSig signature locally, so a tampered or forged response is never trusted.
 
-1. Create a key pair and register the API key with the private key as described in the wiki
-   (`openssl genrsa -out private.pem 2048`, `openssl rsa -in private.pem -pubout -out public.pem`).
-2. Install the extra: `pip install "netlicensing-client[xmldsig]"`.
-3. Pass the **public** key to `validate`. The client asks for `application/xml`, verifies the signature and parses
+1. Generate an RSA key pair (`openssl genpkey -algorithm RSA -out private.pem -pkeyopt rsa_keygen_bits:2048`
+   and `openssl rsa -in private.pem -pubout -out public.pem`).
+2. Create the API key that carries the private key, in a secure environment (never on the client):
+
+   ```python
+   client.tokens.create_api_key_token(api_key_role="ROLE_APIKEY_LICENSEE", private_key=Path("private.pem").read_text())
+   ```
+
+3. Install the extra: `pip install "netlicensing-client[xmldsig]"`.
+4. Pass the **public** key to `validate`. The client asks for `application/xml`, verifies the signature and parses
    only the signed content:
 
 ```python

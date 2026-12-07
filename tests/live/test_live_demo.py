@@ -5,6 +5,8 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 from netlicensing import (
     ApiKeyRole,
@@ -15,10 +17,12 @@ from netlicensing import (
     NetLicensingClient,
     NetLicensingHTTPError,
     NetLicensingNotFoundError,
+    NetLicensingSignatureError,
     TimeVolumePeriod,
 )
 from tests.live.conftest import CleanupRegistry, find_strays, make_live_client
 from tests.live.helpers import PREFIX_ROOT
+from tests.xmldsig_helpers import needs_extra
 
 pytestmark = pytest.mark.integration
 
@@ -107,6 +111,66 @@ def test_end_to_end_sync(live_client: NetLicensingClient, cleanup_registry: Clea
     c.licenses.delete(license_number)
     with pytest.raises(NetLicensingNotFoundError):
         c.licenses.get(license_number)
+
+
+@needs_extra
+def test_signed_validation_end_to_end(live_client: NetLicensingClient, cleanup_registry: CleanupRegistry) -> None:
+    """Issue #2: an API key carrying a private key signs validation responses that verify against the public key."""
+
+    reg, c = cleanup_registry, live_client
+    product_number = reg.register("products", reg.number("SP"))
+    c.products.create(number=product_number, name="Signed product", active=True)
+    module_number = reg.register("product_modules", reg.number("SM"))
+    c.product_modules.create(
+        product_number=product_number,
+        number=module_number,
+        name="Signed module",
+        licensing_model=LicensingModel.TRY_AND_BUY,
+        active=True,
+    )
+    template_number = reg.register("license_templates", reg.number("ST"))
+    c.license_templates.create(
+        product_module_number=module_number,
+        number=template_number,
+        name="Signed template",
+        license_type=LicenseType.FEATURE,
+        price=Decimal("0"),
+        currency="EUR",
+        active=True,
+    )
+    licensee_number = reg.register("licensees", reg.number("SL"))
+    c.licensees.create(product_number=product_number, number=licensee_number, name="Signed licensee")
+    license_number = reg.register("licenses", reg.number("SLIC"))
+    c.licenses.create(
+        licensee_number=licensee_number, license_template_number=template_number, number=license_number, active=True
+    )
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    private_pem = key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    ).decode()
+    public_pem = key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    token = c.tokens.create_api_key_token(api_key_role=ApiKeyRole.LICENSEE, private_key=private_pem)
+    reg.register("tokens", token.number, force_cascade=False)
+
+    with NetLicensingClient(api_key=token.number, base_url=c.config.base_url, retries=1) as api_client:
+        assert (
+            api_client.licensees.validate(licensee_number, product_number=product_number)
+            .by_product_module(module_number)
+            .valid
+        )
+        verified = api_client.licensees.validate(licensee_number, product_number=product_number, public_key=public_pem)
+        assert verified.by_product_module(module_number).valid is True
+
+        other_pem = (
+            rsa.generate_private_key(public_exponent=65537, key_size=2048)
+            .public_key()
+            .public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+        )
+        with pytest.raises(NetLicensingSignatureError):
+            api_client.licensees.validate(licensee_number, product_number=product_number, public_key=other_pem)
 
 
 def _assert_chart(chart: object) -> None:

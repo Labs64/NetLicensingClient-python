@@ -312,7 +312,7 @@ class Token(NetLicensingModel):
     cancel_url: str | None = Field(default=None, alias="cancelURL")
     cancel_url_title: str | None = Field(default=None, alias="cancelURLTitle")
     shop_url: str | None = Field(default=None, alias="shopURL")
-    private_key: str | None = Field(default=None, alias="privateKey")
+    private_key: str | None = Field(default=None, alias="privateKey", repr=False)
 
     def to_form(self, *, exclude: set[str] | None = None) -> dict[str, FormValue]:
         return serialize_form(self, exclude=(exclude or set()) | {"shop_url", "vendor_number"})

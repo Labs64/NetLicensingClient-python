@@ -180,6 +180,86 @@ def test_offline_validate_rejects_wrong_key():
     assert code == 1 and "REJECTED" in out
 
 
+def signed_handler(seen: list[httpx.Request]) -> Any:
+    signed = (ROOT / "tests" / "fixtures" / "xmldsig" / "xml-signed-nlic-01.xml").read_bytes()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path.removeprefix("/core/v2/rest/")
+        seen.append(request)
+        if request.method == "DELETE":
+            return httpx.Response(204, request=request)
+        if path == "token":
+            return httpx.Response(
+                200, json=envelope("Token", {"number": "AK-1", "tokenType": "APIKEY"}), request=request
+            )
+        if path.endswith("/validate"):
+            assert request.headers["Accept"] == "application/xml"
+            return httpx.Response(200, content=signed, headers={"Content-Type": "application/xml"}, request=request)
+        item = {
+            "product": "Product",
+            "productmodule": "ProductModule",
+            "licensetemplate": "LicenseTemplate",
+            "licensee": "Licensee",
+            "license": "License",
+        }[path]
+        return httpx.Response(200, json=envelope(item, {"number": "X-1"}), request=request)
+
+    return handler
+
+
+@needs_extra
+def test_signed_validate_verifies_online_and_cleans_up():
+    from tests.conftest import form_body
+
+    seen: list[httpx.Request] = []
+    private_key = ROOT / "tests" / "fixtures" / "xmldsig" / "rsa_private.pem"
+    code, out, _ = run(["signed-validate", "--private-key", str(private_key)], signed_handler(seen))
+    assert code == 0
+    assert "signature OK" in out and "overall: VALID" in out
+    assert "a different public key is refused as expected" in out
+
+    token_request = next(request for request in seen if request.url.path.endswith("/token"))
+    assert form_body(token_request)["privateKey"] == private_key.read_text()
+
+    deletes = [request.url.path.split("/")[-2] for request in seen if request.method == "DELETE"]
+    assert deletes == ["token", "license", "licensee", "licensetemplate", "productmodule", "product"]
+    chain = [request.url.path.split("/")[-1] for request in seen if request.method == "DELETE"][1:]
+    assert all(number.startswith("DEMO-") for number in chain)
+
+
+def test_signed_validate_says_when_the_extra_is_missing(monkeypatch):
+    def missing() -> None:
+        raise ImportError('install "netlicensing-client[xmldsig]"')
+
+    monkeypatch.setattr(demo, "_new_key_pair", missing)
+    code, out, _ = run(["signed-validate"], signed_handler([]))
+    assert code == 2 and "xmldsig extra" in out
+
+
+def test_signed_validate_reports_an_unreadable_key(tmp_path):
+    code, out, _ = run(["signed-validate", "--private-key", str(tmp_path / "nope.pem")], signed_handler([]))
+    assert code == 2 and "cannot read the key pair" in out
+
+
+@needs_extra
+def test_signed_validate_reports_an_encrypted_key(tmp_path):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    path = tmp_path / "encrypted.pem"
+    path.write_bytes(
+        rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.BestAvailableEncryption(b"test-passphrase"),
+        )
+    )
+    seen: list[httpx.Request] = []
+    code, out, _ = run(["signed-validate", "--private-key", str(path)], signed_handler(seen))
+    assert code == 2 and "cannot read the key pair" in out
+    assert seen == []
+
+
 def test_offline_validate_says_when_the_extra_is_missing(monkeypatch):
     def missing(*args: Any) -> None:
         raise ImportError('install "netlicensing-client[xmldsig]"')

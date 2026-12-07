@@ -87,7 +87,7 @@ tests/
 └── live/                # Live demo:demo suite; skipped unless NETLICENSING_LIVE_DEMO=1
 
 demo/
-└── app.py               # CLI demo: `validate`, `shop-token`, `lifecycle`, `offline-validate`
+└── app.py               # CLI demo: `validate`, `shop-token`, `lifecycle`, `signed-validate`, `offline-validate`
 ```
 
 ---
