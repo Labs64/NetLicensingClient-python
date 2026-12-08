@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from functools import partial
 from typing import Any
 
@@ -12,7 +12,7 @@ from netlicensing.models import Licensee, ValidationParameters, ValidationResult
 from netlicensing.models.response import validation_from_response
 from netlicensing.services._dispatch import sync_method
 from netlicensing.services.base import ResourceCalls, ResourceService, _true
-from netlicensing.services.helpers import merge_payload
+from netlicensing.services.helpers import join_values, merge_fields, merge_payload
 from netlicensing.xmldsig import PUBLIC_KEY_REQUIRED, _load_public_key, require_extra, verify_and_parse
 
 
@@ -39,15 +39,21 @@ class LicenseeCalls(ResourceCalls[Licensee]):
         number: str | None = None,
         active: bool | None = None,
         name: str | None = None,
+        aliases: Sequence[str] | str | None = None,
+        marked_for_transfer: bool | None = None,
         **custom_properties: Any,
     ) -> Call[Licensee]:
         return self._prepare_create_resource(
             licensee,
-            productNumber=product_number,
-            number=number,
-            active=active,
-            name=name,
-            **custom_properties,
+            **merge_fields(
+                custom_properties,
+                productNumber=product_number,
+                number=number,
+                active=active,
+                name=name,
+                aliases=join_values(aliases),
+                markedForTransfer=marked_for_transfer,
+            ),
         )
 
     def _prepare_update(
@@ -56,18 +62,24 @@ class LicenseeCalls(ResourceCalls[Licensee]):
         number: str,
         licensee: Licensee | dict[str, Any] | None = None,
         *,
+        product_number: str | None = None,
         active: bool | None = None,
         name: str | None = None,
+        aliases: Sequence[str] | str | None = None,
         marked_for_transfer: bool | None = None,
         **custom_properties: Any,
     ) -> Call[Licensee]:
         return self._prepare_update_resource(
             number,
             licensee,
-            active=active,
-            name=name,
-            markedForTransfer=marked_for_transfer,
-            **custom_properties,
+            **merge_fields(
+                custom_properties,
+                productNumber=product_number,
+                active=active,
+                name=name,
+                aliases=join_values(aliases),
+                markedForTransfer=marked_for_transfer,
+            ),
         )
 
     def _prepare_validate(
@@ -100,11 +112,15 @@ class LicenseeCalls(ResourceCalls[Licensee]):
         Verification needs ``netlicensing-client[xmldsig]``.
         """
 
-        validation_parameters = parameters
-        if not isinstance(validation_parameters, ValidationParameters):
-            validation_parameters = ValidationParameters.model_validate(parameters or {})
+        validation_parameters = (
+            parameters
+            if isinstance(parameters, ValidationParameters)
+            else ValidationParameters.model_validate(parameters or {})
+        )
         if product_module_parameters:
-            validation_parameters.product_module_parameters.update(product_module_parameters)
+            # A copy: the caller's instance must not pick up this call's module parameters.
+            merged = {**validation_parameters.product_module_parameters, **product_module_parameters}
+            validation_parameters = validation_parameters.model_copy(update={"product_module_parameters": merged})
         data = merge_payload(
             validation_parameters,
             productNumber=product_number,

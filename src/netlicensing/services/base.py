@@ -127,10 +127,21 @@ class ResourceCalls(ServiceCalls, Generic[ModelT]):
         page_size: int,
         params: Mapping[str, Any] | None,
         query: Mapping[str, Any],
+        *,
+        sort_order: str | None = None,
+        sort_direction: str | None = None,
     ) -> Call[Page[ModelT]]:
         """One page of ``iterate`` (shared by both flavors)."""
 
-        return self._prepare_list(filter, page=page, items=page_size, params=params, **query)
+        return self._prepare_list(
+            filter,
+            page=page,
+            items=page_size,
+            sort_order=sort_order,
+            sort_direction=sort_direction,
+            params=params,
+            **query,
+        )
 
     def _prepare_create_resource(
         self, resource: ModelT | Mapping[str, Any] | None = None, /, **properties: Any
@@ -169,6 +180,8 @@ class ResourceService(ResourceCalls[ModelT], SyncService):
         filter: str | Mapping[str, str | bool | int | float] | None = None,
         *,
         page_size: int = 100,
+        sort_order: str | None = None,
+        sort_direction: str | None = None,
         params: Mapping[str, Any] | None = None,
         **query: Any,
     ) -> Iterator[ModelT]:
@@ -176,7 +189,17 @@ class ResourceService(ResourceCalls[ModelT], SyncService):
 
         page_number: int | None = 0
         while page_number is not None:
-            result = self.client._execute(self._prepare_page(filter, page_number, page_size, params, query))
+            result = self.client._execute(
+                self._prepare_page(
+                    filter,
+                    page_number,
+                    page_size,
+                    params,
+                    query,
+                    sort_order=sort_order,
+                    sort_direction=sort_direction,
+                )
+            )
             yield from result.items
             page_number = next_page(page_number, result)
 

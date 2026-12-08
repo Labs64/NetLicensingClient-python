@@ -6,15 +6,18 @@ import httpx
 import pytest
 
 from netlicensing import (
+    ApiKeyRole,
     DiscountType,
     License,
     LicenseTemplate,
     NodeSecretMode,
     NotificationEvent,
+    NotificationProtocol,
     Product,
     ProductDiscount,
     ProductModule,
     Token,
+    TokenType,
     VatMode,
 )
 from netlicensing.models import TimeVolumePeriod
@@ -206,3 +209,133 @@ def test_lenient_valid_ints_stay_int_and_roundtrip():
     assert License.model_validate({"timeVolume": "x1"}).time_volume == "x1"
     assert Token.model_validate({"expirationTime": "garbage"}).expiration_time == "garbage"
     assert Token.model_validate({"expirationTime": ""}).expiration_time is None
+    assert LicenseTemplate.model_validate({"startDate": "", "endDate": "null"}).start_date is None
+    assert LicenseTemplate.model_validate({"startDate": "", "endDate": "null"}).end_date is None
+    assert License.model_validate({"startDate": "null"}).start_date is None
+
+
+def test_remaining_camel_case_and_typed_service_kwargs(make_client, requests_seen):
+    def router(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        for suffix, item_type in [
+            ("/licensetemplate", "LicenseTemplate"),
+            ("/transaction", "Transaction"),
+            ("/token", "Token"),
+            ("/licensee", "Licensee"),
+            ("/notification", "Notification"),
+            ("/bundle", "Bundle"),
+        ]:
+            if suffix in path:
+                return httpx.Response(200, json=envelope(item_type, {"number": "X-1"}), request=request)
+        raise AssertionError(f"unexpected {request.url}")
+
+    client = make_client(router)
+
+    client.license_templates.create(
+        product_module_number="M-1",
+        name="T",
+        license_type="FEATURE",
+        automatic=True,
+        hidden=False,
+        hide_licenses=True,
+    )
+    client.license_templates.update("X-1", automatic=False, hidden=True, hide_licenses=False)
+    assert form_body(requests_seen[0])["hideLicenses"] == "true"
+    assert form_body(requests_seen[0])["automatic"] == "true"
+    assert form_body(requests_seen[1])["hideLicenses"] == "false"
+
+    client.transactions.create(grand_total="49.90", discount="5.00", currency="EUR")
+    client.transactions.update("X-1", grand_total="59.90", discount="0", currency="USD")
+    assert form_body(requests_seen[2]) == {"grandTotal": "49.90", "discount": "5.00", "currency": "EUR"}
+    assert form_body(requests_seen[3]) == {"grandTotal": "59.90", "discount": "0", "currency": "USD"}
+
+    client.tokens.create(
+        number="T-1",
+        active=True,
+        token_type=TokenType.APIKEY,
+        api_key_role=ApiKeyRole.ADMIN,
+        private_key="PRIV",
+        product_number="P-1",
+        license_template_number="LT-1",
+        success_url="https://ok",
+        cancel_url="https://cancel",
+    )
+    assert form_body(requests_seen[4]) == {
+        "number": "T-1",
+        "active": "true",
+        "tokenType": "APIKEY",
+        "apiKeyRole": "ROLE_APIKEY_ADMIN",
+        "privateKey": "PRIV",
+        "productNumber": "P-1",
+        "licenseTemplateNumber": "LT-1",
+        "successURL": "https://ok",
+        "cancelURL": "https://cancel",
+    }
+
+    client.licensees.create(product_number="P-1", aliases=["A", "B"], marked_for_transfer=True)
+    client.licensees.update("X-1", aliases=["C"])
+    assert form_body(requests_seen[5])["aliases"] == "A,B"
+    assert form_body(requests_seen[5])["markedForTransfer"] == "true"
+    assert form_body(requests_seen[6])["aliases"] == "C"
+
+    client.notifications.create(
+        number="N-1",
+        active=True,
+        name="Hook",
+        protocol=NotificationProtocol.WEBHOOK,
+        events=[NotificationEvent.LICENSE_CREATED, NotificationEvent.LICENSEE_CREATED],
+        endpoint="https://hook.test",
+        payload="data",
+    )
+    client.notifications.update("X-1", events=[NotificationEvent.WARNING_LEVEL_CHANGED])
+    assert form_body(requests_seen[7]) == {
+        "number": "N-1",
+        "active": "true",
+        "name": "Hook",
+        "protocol": "WEBHOOK",
+        "events": "LICENSE_CREATED,LICENSEE_CREATED",
+        "endpoint": "https://hook.test",
+        "payload": "data",
+    }
+    assert form_body(requests_seen[8]) == {"events": "WARNING_LEVEL_CHANGED"}
+
+    client.bundles.create(name="B", price="19.99", currency="EUR", description="bundle desc")
+    client.bundles.update("X-1", price="29.99", currency="USD", description="new desc")
+    assert form_body(requests_seen[9]) == {
+        "name": "B",
+        "price": "19.99",
+        "currency": "EUR",
+        "description": "bundle desc",
+    }
+    assert form_body(requests_seen[10]) == {"price": "29.99", "currency": "USD", "description": "new desc"}
+
+
+@pytest.mark.parametrize(
+    ("service", "item_type", "kwargs", "expected"),
+    [
+        (
+            "product_modules",
+            "ProductModule",
+            {"product_number": "P-1", "licensing_model": "Subscription"},
+            {"productNumber": "P-1", "licensingModel": "Subscription"},
+        ),
+        (
+            "license_templates",
+            "LicenseTemplate",
+            {"product_module_number": "M-1"},
+            {"productModuleNumber": "M-1"},
+        ),
+        ("licensees", "Licensee", {"product_number": "P-1"}, {"productNumber": "P-1"}),
+        (
+            "licenses",
+            "License",
+            {"licensee_number": "C-1", "license_template_number": "LT-1"},
+            {"licenseeNumber": "C-1", "licenseTemplateNumber": "LT-1"},
+        ),
+        ("transactions", "Transaction", {"source": "SHOP"}, {"source": "SHOP"}),
+    ],
+)
+def test_update_maps_parent_references(make_client, requests_seen, service, item_type, kwargs, expected):
+    client = make_client(lambda r: httpx.Response(200, json=envelope(item_type, {"number": "X-1"}), request=r))
+    getattr(client, service).update("X-1", **kwargs)
+    assert form_body(requests_seen[0]) == expected

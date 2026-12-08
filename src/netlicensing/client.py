@@ -21,10 +21,11 @@ from netlicensing._core import (
     http_client_options,
     next_action,
     prepare_request,
+    resolve_config,
 )
 from netlicensing.config import NetLicensingConfig
 from netlicensing.exceptions import NetLicensingNetworkError
-from netlicensing.models import Licensee, ValidationResult
+from netlicensing.models import Licensee, ValidationParameters, ValidationResult
 
 try:
     from importlib.metadata import version as _pkg_version
@@ -54,14 +55,16 @@ class NetLicensingClient:
         retries: int | None = None,
         retry_backoff: float | None = None,
         max_retry_after: float | None = None,
+        verify: bool | None = None,
         headers: Mapping[str, str] | None = None,
         config: NetLicensingConfig | None = None,
         http_client: httpx.Client | None = None,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
-        api_key = api_key if api_key is not None else nlic_apikey
-        self.config = config or NetLicensingConfig.from_env(
+        self.config = resolve_config(
+            config=config,
             api_key=api_key,
+            nlic_apikey=nlic_apikey,
             username=username,
             password=password,
             vendor_number=vendor_number,
@@ -71,6 +74,7 @@ class NetLicensingClient:
             retries=retries,
             retry_backoff=retry_backoff,
             max_retry_after=max_retry_after,
+            verify=verify,
             headers=headers,
         )
         self._owns_http_client = http_client is None
@@ -213,8 +217,13 @@ class NetLicensingClient:
     def validate(
         self,
         licensee_number: str,
-        validation_parameters: Any = None,
+        validation_parameters: ValidationParameters | Mapping[str, Any] | None = None,
         *,
+        product_number: str | None = None,
+        licensee_name: str | None = None,
+        for_offline_use: bool | None = None,
+        dry_run: bool | None = None,
+        product_module_parameters: dict[str, dict[str, Any] | None] | None = None,
         verify_signature: bool = False,
         public_key: str | bytes | None = None,
         trust_inline_key: bool = False,
@@ -224,6 +233,11 @@ class NetLicensingClient:
         return self.licensees.validate(
             licensee_number,
             validation_parameters,
+            product_number=product_number,
+            licensee_name=licensee_name,
+            for_offline_use=for_offline_use,
+            dry_run=dry_run,
+            product_module_parameters=product_module_parameters,
             verify_signature=verify_signature,
             public_key=public_key,
             trust_inline_key=trust_inline_key,

@@ -424,3 +424,24 @@ def test_invalid_json_body_maps_to_typed_errors(make_client):
     assert exc_info.value.status_code == 400
     with pytest.raises(NetLicensingResponseError, match="invalid JSON"):
         make_client(bad(200)).products.get("P-1")
+
+
+def test_non_object_json_body_maps_to_response_error(make_client):
+    client = make_client(lambda r: httpx.Response(200, json=[], request=r))
+    with pytest.raises(NetLicensingResponseError, match="invalid JSON"):
+        client.products.list()
+
+
+def test_client_verify_kwarg_and_config_conflict():
+    from netlicensing import AsyncNetLicensingClient, NetLicensingValidationError
+
+    with NetLicensingClient(api_key="k", verify=False) as client:
+        assert client.config.verify is False
+    async_client = AsyncNetLicensingClient(api_key="k", verify=False)
+    assert async_client.config.verify is False
+
+    cfg = NetLicensingConfig(api_key="k")
+    with pytest.raises(NetLicensingValidationError, match="not both"):
+        NetLicensingClient(api_key="other", config=cfg)
+    with pytest.raises(NetLicensingValidationError, match="not both"):
+        AsyncNetLicensingClient(api_key="other", config=cfg)

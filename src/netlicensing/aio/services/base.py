@@ -30,6 +30,8 @@ class AsyncResourceService(ResourceCalls[ModelT], AsyncService):
         filter: str | Mapping[str, str | bool | int | float] | None = None,
         *,
         page_size: int = 100,
+        sort_order: str | None = None,
+        sort_direction: str | None = None,
         params: Mapping[str, Any] | None = None,
         **query: Any,
     ) -> AsyncIterator[ModelT]:
@@ -37,7 +39,17 @@ class AsyncResourceService(ResourceCalls[ModelT], AsyncService):
 
         page_number: int | None = 0
         while page_number is not None:
-            result = await self.client._execute(self._prepare_page(filter, page_number, page_size, params, query))
+            result = await self.client._execute(
+                self._prepare_page(
+                    filter,
+                    page_number,
+                    page_size,
+                    params,
+                    query,
+                    sort_order=sort_order,
+                    sort_direction=sort_direction,
+                )
+            )
             for item in result.items:
                 yield item
             page_number = next_page(page_number, result)

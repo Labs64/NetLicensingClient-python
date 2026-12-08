@@ -9,6 +9,7 @@ from netlicensing._core import Call
 from netlicensing.models import License, TimeVolumePeriod
 from netlicensing.services._dispatch import sync_method
 from netlicensing.services.base import ResourceCalls, ResourceService
+from netlicensing.services.helpers import merge_fields
 
 
 class LicenseCalls(ResourceCalls[License]):
@@ -43,22 +44,24 @@ class LicenseCalls(ResourceCalls[License]):
     ) -> Call[License]:
         return self._prepare_create_resource(
             license,
-            licenseeNumber=licensee_number,
-            licenseTemplateNumber=license_template_number,
-            transactionNumber=transaction_number,
-            number=number,
-            active=active,
-            name=name,
-            hidden=hidden,
-            startDate=start_date,
-            timeVolume=time_volume,
-            timeVolumePeriod=time_volume_period,
-            maxSessions=max_sessions,
-            quantity=quantity,
-            usedQuantity=used_quantity,
-            parentFeature=parent_feature,
-            gracePeriod=grace_period,
-            **custom_properties,
+            **merge_fields(
+                custom_properties,
+                licenseeNumber=licensee_number,
+                licenseTemplateNumber=license_template_number,
+                transactionNumber=transaction_number,
+                number=number,
+                active=active,
+                name=name,
+                hidden=hidden,
+                startDate=start_date,
+                timeVolume=time_volume,
+                timeVolumePeriod=time_volume_period,
+                maxSessions=max_sessions,
+                quantity=quantity,
+                usedQuantity=used_quantity,
+                parentFeature=parent_feature,
+                gracePeriod=grace_period,
+            ),
         )
 
     def _prepare_update(
@@ -67,6 +70,8 @@ class LicenseCalls(ResourceCalls[License]):
         number: str,
         license: License | dict[str, Any] | None = None,
         *,
+        licensee_number: str | None = None,
+        license_template_number: str | None = None,
         transaction_number: str | None = None,
         active: bool | None = None,
         name: str | None = None,
@@ -84,19 +89,23 @@ class LicenseCalls(ResourceCalls[License]):
         return self._prepare_update_resource(
             number,
             license,
-            transactionNumber=transaction_number,
-            active=active,
-            name=name,
-            hidden=hidden,
-            startDate=start_date,
-            timeVolume=time_volume,
-            timeVolumePeriod=time_volume_period,
-            maxSessions=max_sessions,
-            quantity=quantity,
-            usedQuantity=used_quantity,
-            parentFeature=parent_feature,
-            gracePeriod=grace_period,
-            **custom_properties,
+            **merge_fields(
+                custom_properties,
+                licenseeNumber=licensee_number,
+                licenseTemplateNumber=license_template_number,
+                transactionNumber=transaction_number,
+                active=active,
+                name=name,
+                hidden=hidden,
+                startDate=start_date,
+                timeVolume=time_volume,
+                timeVolumePeriod=time_volume_period,
+                maxSessions=max_sessions,
+                quantity=quantity,
+                usedQuantity=used_quantity,
+                parentFeature=parent_feature,
+                gracePeriod=grace_period,
+            ),
         )
 
 

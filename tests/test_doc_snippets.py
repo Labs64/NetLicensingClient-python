@@ -11,6 +11,7 @@ import httpx
 import pytest
 
 from tests.conftest import envelope, page_envelope, validation_envelope
+from tests.xmldsig_helpers import HAVE_EXTRA, fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = [ROOT / "README.md"]
@@ -62,8 +63,19 @@ def _make_client_classes(missing_licensee: bool) -> tuple[type[httpx.Client], ty
 
 @pytest.mark.parametrize(("name", "index", "code"), _snippets(), ids=lambda v: str(v) if isinstance(v, int) else "")
 def test_doc_snippet_runs(
-    name: str, index: int, code: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    name: str,
+    index: int,
+    code: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
 ) -> None:
+    if "public.pem" in code:
+        if not HAVE_EXTRA:
+            pytest.skip("netlicensing-client[xmldsig] is not installed")
+        # The mock answers unsigned, so the snippet takes its NetLicensingSignatureError branch.
+        (tmp_path / "public.pem").write_bytes(fixture("rsa_public.pem"))
+        monkeypatch.chdir(tmp_path)
     client_cls, async_client_cls = _make_client_classes(missing_licensee=name != "sync-async.md")
     monkeypatch.setattr(httpx, "Client", client_cls)
     monkeypatch.setattr(httpx, "AsyncClient", async_client_cls)

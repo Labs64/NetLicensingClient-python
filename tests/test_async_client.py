@@ -251,12 +251,12 @@ def _paged_handler(pages: list[list[dict[str, object]]]) -> Any:
 
 async def test_iterate_walks_all_pages(make_async_client, requests_seen):
     client = make_async_client(_paged_handler([[{"number": "P-1"}, {"number": "P-2"}], [{"number": "P-3"}]]))
-    iterator = client.products.iterate({"active": True}, page_size=2)
+    iterator = client.products.iterate({"active": True}, page_size=2, sort_order="name", sort_direction="ASC")
     assert inspect.isasyncgen(iterator)
     assert [p.number async for p in iterator] == ["P-1", "P-2", "P-3"]
     assert [r.url.params["filter"] for r in requests_seen] == [
-        "active=True;page=0;items=2",
-        "active=True;page=1;items=2",
+        "active=True;page=0;items=2;sortorder=name;sortdirection=ASC",
+        "active=True;page=1;items=2;sortorder=name;sortdirection=ASC",
     ]
 
 
@@ -315,10 +315,12 @@ async def test_client_shortcuts(make_async_client, requests_seen):
 
     client = make_async_client(handler)
     assert (await client.validate("C-1", {"productNumber": "P-1"})).is_valid()
+    assert (await client.validate("C-1", product_number="P-1", dry_run=True)).is_valid()
+    assert (await client.validation.validate("C-1", product_number="P-1")).is_valid()
     assert (await client.get_licensee("C-1")).number == "C-1"
     assert await client.delete_licensee("C-1") is True
     assert "NetLicensing" in await client.about()
-    assert [r.method for r in requests_seen] == ["POST", "GET", "DELETE"]
+    assert [r.method for r in requests_seen] == ["POST", "POST", "POST", "GET", "DELETE"]
 
 
 async def test_low_level_request(make_async_client, requests_seen):

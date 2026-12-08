@@ -8,6 +8,7 @@ from netlicensing._core import Call
 from netlicensing.models import LicensingModel, NodeSecretMode, ProductModule
 from netlicensing.services._dispatch import sync_method
 from netlicensing.services.base import ResourceCalls, ResourceService
+from netlicensing.services.helpers import merge_fields
 
 
 class ProductModuleCalls(ResourceCalls[ProductModule]):
@@ -36,16 +37,18 @@ class ProductModuleCalls(ResourceCalls[ProductModule]):
     ) -> Call[ProductModule]:
         return self._prepare_create_resource(
             product_module,
-            productNumber=product_number,
-            number=number,
-            active=active,
-            name=name,
-            licensingModel=licensing_model,
-            maxCheckoutValidity=max_checkout_validity,
-            yellowThreshold=yellow_threshold,
-            redThreshold=red_threshold,
-            nodeSecretMode=node_secret_mode,
-            **custom_properties,
+            **merge_fields(
+                custom_properties,
+                productNumber=product_number,
+                number=number,
+                active=active,
+                name=name,
+                licensingModel=licensing_model,
+                maxCheckoutValidity=max_checkout_validity,
+                yellowThreshold=yellow_threshold,
+                redThreshold=red_threshold,
+                nodeSecretMode=node_secret_mode,
+            ),
         )
 
     def _prepare_update(
@@ -54,6 +57,8 @@ class ProductModuleCalls(ResourceCalls[ProductModule]):
         number: str,
         product_module: ProductModule | dict[str, Any] | None = None,
         *,
+        product_number: str | None = None,
+        licensing_model: str | None = None,
         active: bool | None = None,
         name: str | None = None,
         max_checkout_validity: int | None = None,
@@ -65,13 +70,17 @@ class ProductModuleCalls(ResourceCalls[ProductModule]):
         return self._prepare_update_resource(
             number,
             product_module,
-            active=active,
-            name=name,
-            maxCheckoutValidity=max_checkout_validity,
-            yellowThreshold=yellow_threshold,
-            redThreshold=red_threshold,
-            nodeSecretMode=node_secret_mode,
-            **custom_properties,
+            **merge_fields(
+                custom_properties,
+                productNumber=product_number,
+                licensingModel=licensing_model,
+                active=active,
+                name=name,
+                maxCheckoutValidity=max_checkout_validity,
+                yellowThreshold=yellow_threshold,
+                redThreshold=red_threshold,
+                nodeSecretMode=node_secret_mode,
+            ),
         )
 
 

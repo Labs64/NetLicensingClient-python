@@ -11,7 +11,7 @@ from netlicensing.models import LicenseeSecretMode, LicenseTemplate, Product, Pr
 from netlicensing.models.response import model_from_response
 from netlicensing.services._dispatch import sync_method
 from netlicensing.services.base import ResourceCalls, ResourceService
-from netlicensing.services.helpers import quote_segment
+from netlicensing.services.helpers import merge_fields, quote_segment
 
 
 def _discounts(discount: Sequence[ProductDiscount | str] | None) -> list[str] | None:
@@ -51,17 +51,19 @@ class ProductCalls(ResourceCalls[Product]):
     ) -> Call[Product]:
         return self._prepare_create_resource(
             product,
-            number=number,
-            active=active,
-            name=name,
-            version=version,
-            description=description,
-            licensingInfo=licensing_info,
-            licenseeAutoCreate=licensee_auto_create,
-            licenseeSecretMode=licensee_secret_mode,
-            vatMode=vat_mode,
-            discount=_discounts(discount),
-            **custom_properties,
+            **merge_fields(
+                custom_properties,
+                number=number,
+                active=active,
+                name=name,
+                version=version,
+                description=description,
+                licensingInfo=licensing_info,
+                licenseeAutoCreate=licensee_auto_create,
+                licenseeSecretMode=licensee_secret_mode,
+                vatMode=vat_mode,
+                discount=_discounts(discount),
+            ),
         )
 
     def _prepare_update(
@@ -84,16 +86,18 @@ class ProductCalls(ResourceCalls[Product]):
         return self._prepare_update_resource(
             number,
             product,
-            active=active,
-            name=name,
-            version=version,
-            description=description,
-            licensingInfo=licensing_info,
-            licenseeAutoCreate=licensee_auto_create,
-            licenseeSecretMode=licensee_secret_mode,
-            vatMode=vat_mode,
-            discount=_discounts(discount),
-            **custom_properties,
+            **merge_fields(
+                custom_properties,
+                active=active,
+                name=name,
+                version=version,
+                description=description,
+                licensingInfo=licensing_info,
+                licenseeAutoCreate=licensee_auto_create,
+                licenseeSecretMode=licensee_secret_mode,
+                vatMode=vat_mode,
+                discount=_discounts(discount),
+            ),
         )
 
     def _prepare_resolve_discount(
