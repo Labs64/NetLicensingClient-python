@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
 from decimal import Decimal
 from enum import Enum
 from typing import Any, ClassVar
@@ -183,8 +182,9 @@ class Product(NetLicensingModel):
     in_use: bool | None = Field(default=None, alias="inUse")
 
     def to_form(self, *, exclude: set[str] | None = None) -> dict[str, FormValue]:
-        form = serialize_form(self, exclude=(exclude or set()) | {"in_use", "discounts"})
-        if self.discounts is not None:
+        excluded = exclude or set()
+        form = serialize_form(self, exclude=excluded | {"in_use", "discounts"})
+        if self.discounts is not None and "discounts" not in excluded:
             form["discount"] = [discount.as_api_value() for discount in self.discounts] if self.discounts else [""]
         return form
 
@@ -230,7 +230,11 @@ class Licensee(NetLicensingModel):
         return value
 
     def to_form(self, *, exclude: set[str] | None = None) -> dict[str, FormValue]:
-        return serialize_form(self, exclude=(exclude or set()) | {"in_use", "aliases"})
+        excluded = exclude or set()
+        form = serialize_form(self, exclude=excluded | {"in_use", "aliases"})
+        if self.aliases and "aliases" not in excluded:
+            form["aliases"] = ",".join(self.aliases)
+        return form
 
 
 class LicenseTemplate(NetLicensingModel):
@@ -256,8 +260,8 @@ class LicenseTemplate(NetLicensingModel):
     discount_amount: LenientDecimal = Field(default=None, alias="discountAmount")
     discount_currency: str | None = Field(default=None, alias="discountCurrency")
     min_cart_total: LenientDecimal = Field(default=None, alias="minCartTotal")
-    start_date: datetime | str | None = Field(default=None, alias="startDate")
-    end_date: datetime | str | None = Field(default=None, alias="endDate")
+    start_date: LenientDatetime = Field(default=None, alias="startDate")
+    end_date: LenientDatetime = Field(default=None, alias="endDate")
     in_use: bool | None = Field(default=None, alias="inUse")
 
     def to_form(self, *, exclude: set[str] | None = None) -> dict[str, FormValue]:
@@ -276,7 +280,7 @@ class License(NetLicensingModel):
     licensee_number: str | None = Field(default=None, alias="licenseeNumber")
     license_template_number: str | None = Field(default=None, alias="licenseTemplateNumber")
     product_module_number: str | None = Field(default=None, alias="productModuleNumber")
-    start_date: datetime | str | None = Field(default=None, alias="startDate")
+    start_date: LenientDatetime = Field(default=None, alias="startDate")
     time_volume: LenientInt = Field(default=None, alias="timeVolume")
     time_volume_period: TimeVolumePeriod | str | None = Field(default=None, alias="timeVolumePeriod")
     max_sessions: LenientInt = Field(default=None, alias="maxSessions")
@@ -372,11 +376,12 @@ class Bundle(NetLicensingModel):
         return value
 
     def to_form(self, *, exclude: set[str] | None = None) -> dict[str, FormValue]:
+        excluded = exclude or set()
         form = serialize_form(
             self,
-            exclude=(exclude or set()) | {"stale_license_template_numbers", "license_template_numbers"},
+            exclude=excluded | {"stale_license_template_numbers", "license_template_numbers"},
         )
-        if self.license_template_numbers is not None:
+        if self.license_template_numbers is not None and "license_template_numbers" not in excluded:
             form["licenseTemplateNumbers"] = ",".join(self.license_template_numbers)
         return form
 
@@ -398,8 +403,9 @@ class Notification(NetLicensingModel):
         return value
 
     def to_form(self, *, exclude: set[str] | None = None) -> dict[str, FormValue]:
-        form = serialize_form(self, exclude=(exclude or set()) | {"events"})
-        if self.events is not None:
+        excluded = exclude or set()
+        form = serialize_form(self, exclude=excluded | {"events"})
+        if self.events is not None and "events" not in excluded:
             form["events"] = ",".join(str(event.value if isinstance(event, Enum) else event) for event in self.events)
         return form
 
@@ -441,6 +447,7 @@ class ProductModuleValidation(NetLicensingModel):
 
 
 class ValidationResult(NetLicensingModel):
+    licensee: Licensee | None = None
     validations: list[ProductModuleValidation] = Field(default_factory=list)
     #: Validity of the result: an aware ``datetime`` for a timestamp (XML, current JSON), an ``int`` for a
     #: numeric value, the raw ``str`` otherwise, ``None`` when absent. Check the type before comparing.
@@ -477,5 +484,6 @@ class ValidationParameters(NetLicensingModel):
             form[f"productModuleNumber{index}"] = module_number
             for key, value in (parameters or {}).items():
                 serialized = serialize_form({key: value})
-                form[f"{key}{index}"] = serialized[key]
+                if key in serialized:
+                    form[f"{key}{index}"] = serialized[key]
         return form

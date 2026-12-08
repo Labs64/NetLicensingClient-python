@@ -11,11 +11,12 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from typing import TYPE_CHECKING, Any, Generic, TypeVar
+from typing import Any, Generic, TypeVar
 from urllib.parse import unquote
 
 import httpx
 
+from netlicensing.config import NetLicensingConfig
 from netlicensing.exceptions import (
     NetLicensingAuthError,
     NetLicensingHTTPError,
@@ -35,9 +36,6 @@ from netlicensing.models.response import (
     response_message,
     xml_to_envelope,
 )
-
-if TYPE_CHECKING:
-    from netlicensing.config import NetLicensingConfig
 
 ABOUT = (
     "Labs64 NetLicensing is a Licensing-as-a-Service platform for "
@@ -283,6 +281,60 @@ def make_call(
     )
 
 
+def resolve_config(
+    *,
+    config: NetLicensingConfig | None = None,
+    api_key: str | None = None,
+    nlic_apikey: str | None = None,
+    username: str | None = None,
+    password: str | None = None,
+    vendor_number: str | None = None,
+    base_url: str | None = None,
+    timeout: float | None = None,
+    connect_timeout: float | None = None,
+    retries: int | None = None,
+    retry_backoff: float | None = None,
+    max_retry_after: float | None = None,
+    verify: bool | None = None,
+    headers: Mapping[str, str] | None = None,
+) -> NetLicensingConfig:
+    """Return explicit ``config`` (rejecting conflicting overrides) or build one from args + env."""
+
+    resolved_api_key = api_key if api_key is not None else nlic_apikey
+    if config is not None:
+        overrides = (
+            resolved_api_key,
+            username,
+            password,
+            vendor_number,
+            base_url,
+            timeout,
+            connect_timeout,
+            retries,
+            retry_backoff,
+            max_retry_after,
+            verify,
+            headers,
+        )
+        if any(value is not None for value in overrides):
+            raise NetLicensingValidationError("pass either config or configuration keyword arguments, not both")
+        return config
+    return NetLicensingConfig.from_env(
+        api_key=resolved_api_key,
+        username=username,
+        password=password,
+        vendor_number=vendor_number,
+        base_url=base_url,
+        timeout=timeout,
+        connect_timeout=connect_timeout,
+        retries=retries,
+        retry_backoff=retry_backoff,
+        max_retry_after=max_retry_after,
+        verify=verify,
+        headers=headers,
+    )
+
+
 def build_default_headers(config: NetLicensingConfig, client_version: str) -> dict[str, str]:
     # No ``X-Requested-With: XMLHttpRequest``: it makes the API answer 401 without a body (and without the
     # ``WWW-Authenticate`` challenge, which ``httpx`` ignores anyway), hiding the "Unauthorized" error info.
@@ -487,9 +539,13 @@ def check_response(response: httpx.Response, spec: RequestSpec) -> Any:
                     NetLicensingResponseError, "invalid JSON in response", response, response.text
                 ) from None
             return RawResponse(response.status_code, response.headers, body)
-        # Text where an envelope is expected (a login page, broken JSON); only text/html calls want text.
-        unparsed = isinstance(payload, str) and payload == response.text
-        if unparsed and "text/html" not in spec.headers.get("Accept", ""):
+        # Non-object JSON or text where an envelope is expected (a login page, broken JSON, JSON array);
+        # only text/html calls want text.
+        if (
+            payload is not None
+            and not isinstance(payload, Mapping)
+            and "text/html" not in spec.headers.get("Accept", "")
+        ):
             raise _http_error(NetLicensingResponseError, "invalid JSON in response", response, payload)
         return payload
 

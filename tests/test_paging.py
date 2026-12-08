@@ -65,3 +65,9 @@ def test_iterate_stops_on_empty_page_even_if_has_next(make_client, requests_seen
     client = make_client(handler)
     assert list(client.products.iterate(page_size=2)) == []
     assert len(requests_seen) == 1
+
+
+def test_iterate_forwards_sort_args(make_client, requests_seen):
+    client = make_client(_paged_handler([[{"number": "P-1"}]]))
+    list(client.products.iterate({"active": True}, page_size=10, sort_order="name", sort_direction="DESC"))
+    assert requests_seen[0].url.params["filter"] == "active=True;page=0;items=10;sortorder=name;sortdirection=DESC"

@@ -10,6 +10,7 @@ from netlicensing._core import Call
 from netlicensing.models import ApiKeyRole, Token, TokenType
 from netlicensing.services._dispatch import sync_method
 from netlicensing.services.base import ResourceCalls, ResourceService
+from netlicensing.services.helpers import merge_fields
 
 
 class TokenCalls(ResourceCalls[Token]):
@@ -24,29 +25,47 @@ class TokenCalls(ResourceCalls[Token]):
         /,
         token: Token | dict[str, Any] | None = None,
         *,
+        number: str | None = None,
+        active: bool | None = None,
         token_type: TokenType | str | None = None,
         licensee_number: str | None = None,
+        product_number: str | None = None,
+        license_template_number: str | None = None,
+        api_key_role: ApiKeyRole | str | None = None,
+        private_key: str | None = None,
         bundle_number: str | None = None,
         bundle_price: Decimal | str | None = None,
         predefined_shopping_item: str | None = None,
         action: str | None = None,
         expiration_time: datetime | str | None = None,
+        success_url: str | None = None,
         success_url_title: str | None = None,
+        cancel_url: str | None = None,
         cancel_url_title: str | None = None,
         **properties: Any,
     ) -> Call[Token]:
         return self._prepare_create_resource(
             token,
-            tokenType=token_type,
-            licenseeNumber=licensee_number,
-            bundleNumber=bundle_number,
-            bundlePrice=bundle_price,
-            predefinedShoppingItem=predefined_shopping_item,
-            action=action,
-            expirationTime=expiration_time,
-            successURLTitle=success_url_title,
-            cancelURLTitle=cancel_url_title,
-            **properties,
+            **merge_fields(
+                properties,
+                number=number,
+                active=active,
+                tokenType=token_type,
+                licenseeNumber=licensee_number,
+                productNumber=product_number,
+                licenseTemplateNumber=license_template_number,
+                apiKeyRole=api_key_role,
+                privateKey=private_key,
+                bundleNumber=bundle_number,
+                bundlePrice=bundle_price,
+                predefinedShoppingItem=predefined_shopping_item,
+                action=action,
+                expirationTime=expiration_time,
+                successURL=success_url,
+                successURLTitle=success_url_title,
+                cancelURL=cancel_url,
+                cancelURLTitle=cancel_url_title,
+            ),
         )
 
     def _prepare_create_shop_token(
@@ -71,10 +90,10 @@ class TokenCalls(ResourceCalls[Token]):
         return self._prepare_create(
             token_type=TokenType.SHOP,
             licensee_number=licensee_number,
-            productNumber=product_number,
-            licenseTemplateNumber=license_template_number,
-            successURL=success_url,
-            cancelURL=cancel_url,
+            product_number=product_number,
+            license_template_number=license_template_number,
+            success_url=success_url,
+            cancel_url=cancel_url,
             success_url_title=success_url_title,
             cancel_url_title=cancel_url_title,
             bundle_number=bundle_number,
@@ -96,8 +115,8 @@ class TokenCalls(ResourceCalls[Token]):
         return self._prepare_create(
             token_type=TokenType.APIKEY,
             licensee_number=licensee_number,
-            apiKeyRole=api_key_role,
-            privateKey=private_key,
+            api_key_role=api_key_role,
+            private_key=private_key,
             **properties,
         )
 

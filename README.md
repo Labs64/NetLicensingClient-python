@@ -158,6 +158,9 @@ Constructor arguments win over environment variables, which win over the default
 request, and cookies stored on the pool are not sent, so tenants can share one pool. Give the shared pool no `auth` or
 `Authorization` header of its own: a client without credentials would send it. Redirects are not followed.
 
+Pass either `config=` or configuration keyword arguments (`api_key=`, `base_url=`, ...): both together raise
+`NetLicensingValidationError`.
+
 `NetLicensingConfig(...)` constructed directly reads no environment variables; pass it as `config=` when nothing may
 come from the environment. An empty `api_key` raises instead of falling back.
 
@@ -178,6 +181,7 @@ The client verifies the XML-DSig signature locally, so a tampered or forged resp
 4. Pass the **public** key to `validate`. The client asks for `application/xml`, verifies the signature and parses
    only the signed content:
 
+<!-- check -->
 ```python
 from pathlib import Path
 

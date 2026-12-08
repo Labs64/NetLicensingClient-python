@@ -46,7 +46,7 @@ src/netlicensing/
     ├── __init__.py      # Re-exports all service classes
     ├── _dispatch.py     # sync_method()/async_method(): public methods generated from _prepare_*
     ├── base.py          # ResourceCalls[ModelT] shared CRUD, ResourceService[ModelT] sync base, next_page()
-    ├── helpers.py       # encode_filter(), merge_payload(), clean_params()
+    ├── helpers.py       # encode_filter(), join_values(), merge_fields(), merge_payload(), clean_params()
     ├── bundle.py        # BundleService — extra: obtain()
     ├── license.py       # LicenseService
     ├── license_template.py  # LicenseTemplateService
@@ -231,7 +231,7 @@ Each operation is written once as `XCalls._prepare_<name>(self, /, ...) -> Call[
 |---|---|---|
 | `get(number)` | GET | `/{endpoint}/{number}` |
 | `list(filter, *, params, **query)` | GET | `/{endpoint}` |
-| `iterate(filter, ...)` | GET | `/{endpoint}` (yields items, no multi-page) |
+| `iterate(filter, ...)` | GET | `/{endpoint}` (yields items from every page) |
 | `_prepare_create_resource(resource, **props)` | POST | `/{endpoint}` |
 | `_prepare_update_resource(number, resource, **props)` | POST | `/{endpoint}/{number}` |
 | `delete(number, *, force_cascade)` | DELETE | `/{endpoint}/{number}` |
@@ -259,6 +259,8 @@ All concrete `_prepare_create` / `_prepare_update` methods call `_prepare_create
 
 **Service helpers** (`services/helpers.py`):
 - `encode_filter(filter_)` — `{"active": True}` → `"active=True"` (semicolon-separated)
+- `join_values(values)` — comma-joins aliases, events and template numbers; strings pass through
+- `merge_fields(extra, **typed)` — use in every `_prepare_create`/`_prepare_update`, so callers may still pass API names in `**kwargs`
 - `merge_payload(resource, **properties)` — calls `resource.to_form()` then merges serialized kwargs
 - `clean_params(params, **extra)` — merges dict + kwargs into serialized form dict
 
@@ -272,6 +274,7 @@ All concrete `_prepare_create` / `_prepare_update` methods call `_prepare_create
    from netlicensing.models import MyModel  # or add to entities.py first
    from netlicensing.services._dispatch import sync_method
    from netlicensing.services.base import ResourceCalls, ResourceService
+   from netlicensing.services.helpers import merge_fields
 
 
    class MyResourceCalls(ResourceCalls[MyModel]):
@@ -280,7 +283,7 @@ All concrete `_prepare_create` / `_prepare_update` methods call `_prepare_create
        model = MyModel
 
        def _prepare_create(self, /, *, number: str | None = None, **props: Any) -> Call[MyModel]:
-           return self._prepare_create_resource(None, number=number, **props)
+           return self._prepare_create_resource(None, **merge_fields(props, number=number))
 
 
    class MyResourceService(MyResourceCalls, ResourceService[MyModel]):

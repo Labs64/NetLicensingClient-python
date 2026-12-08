@@ -696,3 +696,35 @@ def test_reporting_raw_string_data_and_quoted_name(make_client, requests_seen):
     assert chart.data == "not json"
     assert requests_seen[0].url.raw_path == b"/core/v2/rest/reporting/a%20b"
     assert "filter" not in requests_seen[0].url.params
+
+
+def test_validate_shortcuts_accept_keyword_parameters_without_mutating_input(make_client, requests_seen):
+    from netlicensing import ValidationParameters
+
+    client = make_client(lambda r: httpx.Response(200, json=validation_envelope(True), request=r))
+    vp = ValidationParameters(product_number="P-0", product_module_parameters={"MOD-1": {"nodeSecret": "n1"}})
+
+    client.validate(
+        "CUST-1",
+        product_number="P-1",
+        dry_run=True,
+        product_module_parameters={"MOD-1": {"nodeSecret": "sec"}},
+    )
+    client.validation.validate(
+        "CUST-1", vp, product_number="P-2", product_module_parameters={"MOD-2": {"sessionId": "s"}}
+    )
+
+    assert form_body(requests_seen[0]) == {
+        "productNumber": "P-1",
+        "dryRun": "true",
+        "productModuleNumber0": "MOD-1",
+        "nodeSecret0": "sec",
+    }
+    assert form_body(requests_seen[1]) == {
+        "productNumber": "P-2",
+        "productModuleNumber0": "MOD-1",
+        "nodeSecret0": "n1",
+        "productModuleNumber1": "MOD-2",
+        "sessionId1": "s",
+    }
+    assert vp.product_module_parameters == {"MOD-1": {"nodeSecret": "n1"}}

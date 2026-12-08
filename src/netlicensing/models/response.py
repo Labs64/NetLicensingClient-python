@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from contextlib import suppress
 from enum import Enum
 from typing import Any, TypeVar
 
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from netlicensing.exceptions import NetLicensingValidationError
 from netlicensing.models.base import LenientTTL, NetLicensingModel
-from netlicensing.models.entities import ProductModuleValidation, ValidationResult
+from netlicensing.models.entities import Licensee, ProductModuleValidation, ValidationResult
 from netlicensing.models.pagination import Page
 
 
@@ -85,12 +86,19 @@ def model_from_response(
 
 def validation_from_response(payload: Mapping[str, Any] | None) -> ValidationResult:
     response = NetLicensingResponse.from_payload(payload)
+    licensee = None
+    for item in response.items:
+        if item.get("type") == "Licensee":
+            # Informational only: an unreadable value must not cost the caller the validation result.
+            with suppress(ValidationError):
+                licensee = Licensee.model_validate(item_to_dict(item))
+            break
     validations = [
         ProductModuleValidation.model_validate(item_to_dict(item))
         for item in response.items
         if item.get("type") == "ProductModuleValidation"
     ]
-    return ValidationResult(validations=validations, ttl=response.ttl)
+    return ValidationResult(licensee=licensee, validations=validations, ttl=response.ttl)
 
 
 def item_to_dict(item: Mapping[str, Any] | None, *, cast: bool = False) -> dict[str, Any]:

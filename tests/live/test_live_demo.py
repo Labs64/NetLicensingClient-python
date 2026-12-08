@@ -262,6 +262,34 @@ async def test_end_to_end_async(live_async_client: AsyncNetLicensingClient, clea
     reg.register("tokens", shop.number, force_cascade=False)
 
 
+@pytest.mark.xfail(
+    raises=AssertionError,
+    strict=True,
+    reason="the server echoes aliases on create but does not return them afterwards",
+)
+def test_licensee_aliases_survive_fetch_and_update(
+    live_client: NetLicensingClient, cleanup_registry: CleanupRegistry
+) -> None:
+    """``Licensee.to_form()`` sends ``aliases`` back: updating with a fetched object must not change them."""
+
+    reg, c = cleanup_registry, live_client
+    product_number = reg.register("products", reg.number("RP"))
+    c.products.create(number=product_number, name="Alias product", active=True)
+    licensee_number = reg.register("licensees", reg.number("RL"))
+    aliases = [reg.number("ALIAS-1"), reg.number("ALIAS-2")]
+    c.licensees.create(product_number=product_number, number=licensee_number, name="Alias licensee", aliases=aliases)
+
+    fetched = c.licensees.get(licensee_number)
+    assert sorted(fetched.aliases or []) == sorted(aliases)
+
+    fetched.name = "Alias licensee (renamed)"
+    c.licensees.update(licensee_number, fetched)
+
+    after = c.licensees.get(licensee_number)
+    assert after.name == "Alias licensee (renamed)"
+    assert sorted(after.aliases or []) == sorted(aliases)
+
+
 def test_cleanup_leaves_no_strays(live_prefix: str) -> None:
     """Runs last in the module: every earlier test's registry has deleted its entities by now."""
 

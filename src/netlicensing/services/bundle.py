@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from decimal import Decimal
 from typing import Any
 
 from netlicensing._core import Call, make_call
@@ -9,10 +11,7 @@ from netlicensing.models import Bundle, License, Page
 from netlicensing.models.response import page_from_response
 from netlicensing.services._dispatch import sync_method
 from netlicensing.services.base import ResourceCalls, ResourceService
-
-
-def _joined(values: list[str] | None) -> str | None:
-    return ",".join(values) if values is not None else None
+from netlicensing.services.helpers import join_values, merge_fields
 
 
 def _licenses(payload: Any) -> Page[License]:
@@ -34,16 +33,24 @@ class BundleCalls(ResourceCalls[Bundle]):
         number: str | None = None,
         active: bool | None = None,
         name: str | None = None,
-        license_template_numbers: list[str] | None = None,
+        price: Decimal | str | None = None,
+        currency: str | None = None,
+        description: str | None = None,
+        license_template_numbers: Sequence[str] | str | None = None,
         **properties: Any,
     ) -> Call[Bundle]:
         return self._prepare_create_resource(
             bundle,
-            number=number,
-            active=active,
-            name=name,
-            licenseTemplateNumbers=_joined(license_template_numbers),
-            **properties,
+            **merge_fields(
+                properties,
+                number=number,
+                active=active,
+                name=name,
+                price=price,
+                currency=currency,
+                description=description,
+                licenseTemplateNumbers=join_values(license_template_numbers),
+            ),
         )
 
     def _prepare_update(
@@ -54,16 +61,24 @@ class BundleCalls(ResourceCalls[Bundle]):
         *,
         active: bool | None = None,
         name: str | None = None,
-        license_template_numbers: list[str] | None = None,
+        price: Decimal | str | None = None,
+        currency: str | None = None,
+        description: str | None = None,
+        license_template_numbers: Sequence[str] | str | None = None,
         **properties: Any,
     ) -> Call[Bundle]:
         return self._prepare_update_resource(
             number,
             bundle,
-            active=active,
-            name=name,
-            licenseTemplateNumbers=_joined(license_template_numbers),
-            **properties,
+            **merge_fields(
+                properties,
+                active=active,
+                name=name,
+                price=price,
+                currency=currency,
+                description=description,
+                licenseTemplateNumbers=join_values(license_template_numbers),
+            ),
         )
 
     def _prepare_obtain(

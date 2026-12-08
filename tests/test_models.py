@@ -97,9 +97,47 @@ def test_product_discount_empty_when_fields_missing():
     assert d.as_api_value() == ""
 
 
-def test_licensee_aliases_split():
+def test_licensee_aliases_split_and_roundtrip():
     lic = Licensee.model_validate({"number": "C-1", "aliases": "A,B,C"})
     assert lic.aliases == ["A", "B", "C"]
+    assert lic.to_form()["aliases"] == "A,B,C"
+    assert "aliases" not in lic.to_form(exclude={"aliases"})
+
+
+def test_validation_parameters_skip_none_module_values():
+    params = ValidationParameters(product_module_parameters={"MOD-1": {"sessionId": None, "action": "checkOut"}})
+    assert params.to_form() == {"productModuleNumber0": "MOD-1", "action0": "checkOut"}
+
+
+def test_validation_from_response_preserves_licensee():
+    payload = {
+        "infos": {"info": []},
+        "items": {
+            "item": [
+                {
+                    "type": "Licensee",
+                    "property": [
+                        {"name": "number", "value": "CUST-1"},
+                        {"name": "customTier", "value": "gold"},
+                    ],
+                    "list": [],
+                },
+                {
+                    "type": "ProductModuleValidation",
+                    "property": [
+                        {"name": "productModuleNumber", "value": "MOD-1"},
+                        {"name": "valid", "value": "true"},
+                    ],
+                    "list": [],
+                },
+            ]
+        },
+        "ttl": "720",
+    }
+    result = validation_from_response(payload)
+    assert result.licensee is not None
+    assert result.licensee.number == "CUST-1"
+    assert result.licensee.model_extra == {"customTier": "gold"}
 
 
 def test_notification_events_serialized_as_csv():
