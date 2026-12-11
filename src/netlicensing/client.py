@@ -17,6 +17,7 @@ from netlicensing._core import (
     build_raw_request,
     build_request,
     check_response,
+    check_signing_auth,
     guard_url,
     http_client_options,
     next_action,
@@ -181,6 +182,7 @@ class NetLicensingClient:
     def _execute(self, call: Call[T]) -> T:
         """Run a service :class:`~netlicensing._core.Call` and parse its payload."""
 
+        check_signing_auth(self.config, call)
         return call.parse(self._send(call.request))
 
     def _send(self, spec: RequestSpec) -> Any:

@@ -125,13 +125,15 @@ def contains_signature(xml: str | bytes) -> bool:
     return next(root.iter(_ds("Signature")), None) is not None
 
 
-def verify_signature(xml: str | bytes, public_key: str | bytes | None = None) -> None:
+def verify_signature(xml: str | bytes, public_key: str | bytes | None, *, trust_inline_key: bool = False) -> None:
     """Verify the enveloped XML-DSig signature of ``xml``; return ``None`` or raise.
 
     ``public_key`` is the vendor's PEM public key (``-----BEGIN PUBLIC KEY-----``) or a PEM certificate.
 
+    A ``public_key`` of ``None`` is refused unless ``trust_inline_key=True``.
+
     .. warning::
-       Without ``public_key`` the certificate embedded in ``ds:KeyInfo`` is used (Java-client parity). That
+       ``trust_inline_key=True`` with no ``public_key`` uses the certificate embedded in ``ds:KeyInfo``. That
        proves integrity only, not authenticity: anyone can sign a forged document with their own key and
        embed its certificate. Use it for diagnostics only; always pass the vendor key for trust decisions.
 
@@ -139,22 +141,23 @@ def verify_signature(xml: str | bytes, public_key: str | bytes | None = None) ->
     :class:`ImportError` if the ``xmldsig`` extra is not installed.
     """
 
-    _verify(xml, public_key)
+    _verify(xml, public_key, trust_inline_key)
 
 
-def verify_and_parse(xml: str | bytes, public_key: str | bytes | None = None) -> dict[str, Any]:
+def verify_and_parse(
+    xml: str | bytes, public_key: str | bytes | None, *, trust_inline_key: bool = False
+) -> dict[str, Any]:
     """Verify ``xml`` like :func:`verify_signature` and return its envelope in the JSON dict shape.
 
-    .. warning::
-       Without ``public_key`` this trusts the key embedded in the document: integrity only, not
-       authenticity (see :func:`verify_signature`). Pass the vendor key for trust decisions.
+    A ``public_key`` of ``None`` is refused unless ``trust_inline_key=True``, which proves integrity only,
+    not authenticity (see :func:`verify_signature`).
 
     The envelope is built only from the canonical bytes covered by the whole-document reference (the
     document as signed, without the signature), never from the input as received, so content placed
     outside the signed data cannot reach the caller.
     """
 
-    signed = _verify(xml, public_key)
+    signed = _verify(xml, public_key, trust_inline_key)
     try:
         return xml_to_envelope(signed)
     except XMLNestingError as exc:
@@ -166,6 +169,9 @@ def verify_validation_file(xml: str | bytes, public_key: str | bytes) -> Validat
 
     ``public_key`` is required: verifying offline against the key inside the file proves nothing. A missing
     key raises :class:`~netlicensing.exceptions.NetLicensingSignatureError`, like the online path.
+
+    The ``ttl`` is not checked, so an expired file is still accepted: compare ``result.ttl`` with the current
+    time and validate online again once it has passed.
     """
 
     if not public_key:
@@ -189,9 +195,11 @@ def _fail(message: str) -> NetLicensingSignatureError:
     return NetLicensingSignatureError(message)
 
 
-def _verify(xml: str | bytes, public_key: str | bytes | None) -> bytes:
+def _verify(xml: str | bytes, public_key: str | bytes | None, trust_inline_key: bool) -> bytes:
     """Verify and return the canonical bytes of the whole-document reference."""
 
+    if public_key is None and not trust_inline_key:
+        raise _fail(PUBLIC_KEY_REQUIRED)
     require_extra()
     key = _load_public_key(public_key) if public_key is not None else None
     try:

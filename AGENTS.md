@@ -114,7 +114,7 @@ NETLICENSING_LIVE_DEMO=1 pytest tests/live  # live API tests
 ```
 
 Coverage is reported automatically (`--cov=src/netlicensing --cov-report=term-missing`).  
-Target: 99%+ (only a few genuinely unreachable lines are excluded with `# pragma: no cover`).
+The gate is 95% (`fail_under` in `pyproject.toml`); only unreachable lines are excluded with `# pragma: no cover`.
 
 ---
 
@@ -163,6 +163,9 @@ Environment variables (all optional):
 | `NETLICENSING_VERIFY` | `verify` | `True` |
 
 `config.has_auth` → `True` if `api_key` is set, or both `username` + `password` are set.
+
+Credentials come from one place: if any of `api_key`, `username` or `password` is passed, none is read from the
+environment. An API key together with a username or password is refused.
 
 ### 3. Exception Hierarchy (`exceptions.py`)
 
@@ -258,7 +261,7 @@ All concrete `_prepare_create` / `_prepare_update` methods call `_prepare_create
 | `validation` | — | `ValidationResult` (reuses `LicenseeCalls._prepare_validate`) |
 
 **Service helpers** (`services/helpers.py`):
-- `encode_filter(filter_)` — `{"active": True}` → `"active=True"` (semicolon-separated)
+- `encode_filter(filter_)` — `{"active": True}` → `"active=true"` (semicolon-separated; a `;` or `=` in a key or value is refused)
 - `join_values(values)` — comma-joins aliases, events and template numbers; strings pass through
 - `merge_fields(extra, **typed)` — use in every `_prepare_create`/`_prepare_update`, so callers may still pass API names in `**kwargs`
 - `merge_payload(resource, **properties)` — calls `resource.to_form()` then merges serialized kwargs
@@ -422,7 +425,7 @@ Always use the Python snake_case name in service method kwargs; these are transl
 
 2. **`model_extra` for custom properties** — NetLicensing supports vendor-defined custom properties. They are stored in `model_extra` after parsing and included in `to_form()` automatically via `extra="allow"`.
 
-3. **`filter` parameter encoding** — `list({"active": True})` serialises the filter as `"active=True"` (Python `True`, not lowercase). This is intentional — the API accepts it. The test `assert requests_seen[1].url.params["filter"] == "active=True"` reflects this.
+3. **`filter` parameter encoding** — a mapping is encoded as `key=value` pairs with booleans in lowercase; the API has no escaping, so `;` and `=` are refused. A string filter is sent as written.
 
 4. **`Transaction.date_created`/`date_closed` have `AliasChoices`** — the API returns both `dateCreated` and `datecreated` (lowercase) depending on the endpoint. Both are handled.
 
@@ -445,7 +448,7 @@ Always use the Python snake_case name in service method kwargs; these are transl
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `netlicensing-python-ci.yml` | push / PR to master, weekly schedule, manual | ruff (lint + format), mypy, test matrix 3.12–3.15, wheel import check, Codecov upload; scheduled live demo suite |
-| `netlicensing-publish-pypi.yml` | version tag pushed (`1.2.3`), manual dry run | lint/mypy/tests → build (version = tag via hatch-vcs) → PyPI via OIDC Trusted Publisher → GitHub Release; manual runs never publish |
+| `netlicensing-publish-pypi.yml` | by hand on `master`, with the version | lint/mypy/tests → build → PyPI via OIDC Trusted Publisher → tag and GitHub release; "dry run" (default) publishes nothing |
 
 All workflows use `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24=true` to silence Node.js 20 deprecation warnings (remove once action versions ship native Node 24 support).
 

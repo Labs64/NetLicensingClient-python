@@ -25,6 +25,7 @@ from netlicensing.exceptions import (
     NetLicensingPaymentRequiredError,
     NetLicensingRateLimitError,
     NetLicensingResponseError,
+    NetLicensingSignatureError,
     NetLicensingTimeoutError,
     NetLicensingValidationError,
 )
@@ -247,6 +248,7 @@ class Call(Generic[T]):
 
     request: RequestSpec
     parse: Callable[[Any], T]
+    signed: bool = False  # the response must be signed, which takes an API key
 
 
 def make_call(
@@ -351,6 +353,15 @@ def build_auth(config: NetLicensingConfig) -> tuple[str, str] | None:
     if config.username and config.password:
         return (config.username, config.password)
     return None
+
+
+def check_signing_auth(config: NetLicensingConfig, call: Call[Any]) -> None:
+    """Refuse, before sending, a call whose response the server would not sign."""
+
+    if call.signed and not config.api_key and config.username:
+        raise NetLicensingSignatureError(
+            "signed responses need API key identification (an API key with a privateKey), not a username and password"
+        )
 
 
 def build_timeout(config: NetLicensingConfig) -> httpx.Timeout:

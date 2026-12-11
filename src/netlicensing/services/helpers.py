@@ -13,11 +13,23 @@ from netlicensing.models.base import FormValue, NetLicensingModel, serialize_for
 
 
 def encode_filter(filter_: str | Mapping[str, str | bool | int | float] | None) -> str | None:
+    """Build the ``filter`` parameter. A string is sent as it is.
+
+    The API has no way to escape ``;`` or ``=``, so a mapping key or value containing one is refused: it
+    would add or override filter keys.
+    """
+
     if filter_ is None:
         return None
     if isinstance(filter_, str):
         return filter_
-    return ";".join(f"{key}={value}" for key, value in filter_.items())
+    parts = []
+    for key, value in filter_.items():
+        text = str(value).lower() if isinstance(value, bool) else str(value)
+        if any(separator in item for item in (str(key), text) for separator in ";="):
+            raise NetLicensingValidationError(f"filter key or value for {key!r} must not contain ';' or '='")
+        parts.append(f"{key}={text}")
+    return ";".join(parts)
 
 
 def join_values(values: Sequence[str] | str | None) -> str | None:

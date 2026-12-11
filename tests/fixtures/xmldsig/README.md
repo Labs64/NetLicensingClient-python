@@ -6,11 +6,11 @@ commit `06677f7`), licensed under the Apache License 2.0, like this project:
 | File | Origin in NetLicensingClient-java |
 |---|---|
 | `xml-not-signed.xml`, `xml-signed-inline-01.xml`, `xml-signed-inline-02.xml` | `NetLicensingClient/src/test/resources/xmldsig/` (the first three originally from ph-xmldsig by Philip Helger, Apache-2.0, see the header of `xml-not-signed.xml`) |
-| `xml-signed-nlic-01.xml`, `xml-signed-nlic-02-mismatch.xml`, `rsa_public.pem`, `rsa_public_wrong.pem`, `rsa_private.pem` | `NetLicensingClient/src/test/resources/xmldsig/` |
+| `xml-signed-nlic-01.xml`, `xml-signed-nlic-02-mismatch.xml`, `rsa_public.pem`, `rsa_public_wrong.pem` | `NetLicensingClient/src/test/resources/xmldsig/` |
 | `Isb-DEMO.xml` | `NetLicensingClient-demo/src/main/resources/` (byte-identical to `xml-signed-nlic-01.xml`; the demo's PEM files are identical to the ones here) |
 
-The files are unchanged. `rsa_private.pem` is a published test key: the tests use it only to sign
-modified documents for the adversarial cases. Never use it for anything else.
+The files are unchanged. No private key is kept here: the tests sign the documents of the adversarial
+cases with a key they generate for the run.
 
 Expected results, as asserted by the Java `XMLDSigValidatorCustomTest`:
 

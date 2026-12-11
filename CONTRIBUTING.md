@@ -50,19 +50,16 @@ mypy
 
 ## Release
 
-One trigger: **push a version tag**. The tag is the version; nothing is edited in the repository.
+Releases are started by hand on `master`: run the "Python Client - Release" workflow (Actions tab) with the new
+version, such as `1.2.0` or `1.2.0-rc.1`, and untick "dry run". The version becomes the git tag; nothing is edited
+in the repository.
 
-```bash
-git tag 1.2.0          # or 1.2.0-rc.1 for a pre-release
-git push origin 1.2.0
-```
+The workflow runs ruff, mypy and the tests, builds the wheel and sdist, publishes to PyPI via OIDC Trusted
+Publishing, then creates the tag and the GitHub release. Edit the generated notes into "New", "Fixed" and
+"Behaviour change". Do not push tags, upload to PyPI or create the release by hand.
 
-The "Python Client - Publish" workflow then runs ruff, mypy and the tests, builds the wheel and sdist (the version
-comes from the tag through `hatch-vcs`), publishes to PyPI via OIDC Trusted Publishing and creates the GitHub
-Release with generated notes. Do not upload by hand and do not create the GitHub Release yourself.
-
-Before tagging, run `scripts/test-all.sh`. To rehearse without publishing, start "Python Client - Publish" manually
-(Actions tab): it runs every check and the build but never uploads.
+Before releasing, run `scripts/test-all.sh`. A dry run (the default) does every check and the build and uploads
+nothing.
 
 PyPI Trusted Publisher (one-time): owner `Labs64`, repository `NetLicensingClient-python`, workflow
 `netlicensing-publish-pypi.yml`, environment `pypi`.

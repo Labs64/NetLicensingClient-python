@@ -26,7 +26,6 @@ class _StrEnum(str, Enum):  # noqa: UP042 - keep str() semantics
 
 
 class LicenseeSecretMode(_StrEnum):
-    DISABLED = "DISABLED"
     PREDEFINED = "PREDEFINED"
     CLIENT = "CLIENT"
 
@@ -129,16 +128,12 @@ class PaymentMethodType(_StrEnum):
 
 
 class NotificationProtocol(_StrEnum):
-    EMAIL = "EMAIL"
     WEBHOOK = "WEBHOOK"
 
 
 class NotificationEvent(_StrEnum):
-    TRANSACTION_STATUS_CHANGED = "TRANSACTION_STATUS_CHANGED"
     LICENSEE_CREATED = "LICENSEE_CREATED"
-    LICENSEE_UPDATED = "LICENSEE_UPDATED"
     LICENSE_CREATED = "LICENSE_CREATED"
-    LICENSE_UPDATED = "LICENSE_UPDATED"
     WARNING_LEVEL_CHANGED = "WARNING_LEVEL_CHANGED"
     PAYMENT_TRANSACTION_PROCESSED = "PAYMENT_TRANSACTION_PROCESSED"
 

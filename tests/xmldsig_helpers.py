@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import functools
 import hashlib
 import importlib.util
 import re
@@ -35,6 +36,28 @@ def unsigned_nlic() -> bytes:
     """``xml-signed-nlic-01.xml`` with its Signature element removed."""
 
     return re.sub(rb"<Signature>.*</Signature>", b"", fixture("xml-signed-nlic-01.xml"), flags=re.DOTALL)
+
+
+@functools.cache
+def signing_key_pem() -> bytes:
+    """A private key made for this test run; no private key is kept in the repository."""
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+
+
+def signing_public_pem() -> bytes:
+    """The public key that verifies what :func:`sign` signs."""
+
+    from cryptography.hazmat.primitives import serialization
+
+    key = serialization.load_pem_private_key(signing_key_pem(), None)
+    return key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
 
 
 def sign(
@@ -79,7 +102,7 @@ def sign(
         signed_info_element = tree.find(f".//{{{DSIG}}}SignedInfo")
         assert signed_info_element is not None
         signed_bytes = _c14n_subtree(signed_info_element, with_comments=canonicalization.endswith("#WithComments"))
-        key = serialization.load_pem_private_key(private_key_pem or fixture("rsa_private.pem"), None)
+        key = serialization.load_pem_private_key(private_key_pem or signing_key_pem(), None)
         hash_algorithm = hashes.SHA1() if signature_method == RSA_SHA1 else hashes.SHA256()
         raw = key.sign(signed_bytes, padding.PKCS1v15(), hash_algorithm)
         signature_value = base64.b64encode(raw).decode()

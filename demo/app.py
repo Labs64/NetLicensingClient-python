@@ -339,13 +339,14 @@ def cmd_signed_validate(
         print(f"created API key {token.number} with the private key attached", file=out)
 
         # https://netlicensing.io/wiki/security#api-key-identification — the API key now authenticates the client
-        with client_factory(dataclasses.replace(client.config, api_key=token.number)) as api_client:
+        key_config = dataclasses.replace(client.config, api_key=token.number, username=None, password=None)
+        with client_factory(key_config) as api_client:
             # https://netlicensing.io/wiki/licensee-services#validate-licensee with a signed XML response
             result = api_client.licensees.validate(licensee, product_number=product, public_key=public_pem)
             print("signature OK, validated with the public key:", file=out)
             print_validation(result, out)
 
-            # The same signed response must not verify against a different key.
+            # A response signed with the vendor key must not verify against another key.
             try:
                 api_client.licensees.validate(licensee, product_number=product, public_key=_new_key_pair()[1])
             except NetLicensingSignatureError as error:

@@ -28,6 +28,8 @@ from tests.xmldsig_helpers import (
     fixture,
     needs_extra,
     sign,
+    signing_key_pem,
+    signing_public_pem,
     unsigned_nlic,
 )
 
@@ -77,7 +79,7 @@ def test_contains_signature_refuses_malformed_and_doctype():
     "call",
     [
         lambda: verify_signature(NLIC, PUBLIC),
-        lambda: verify_signature(NLIC),
+        lambda: verify_signature(NLIC, None, trust_inline_key=True),
         lambda: verify_and_parse(NLIC, PUBLIC),
         lambda: verify_validation_file(NLIC, PUBLIC),
         require_extra,
@@ -104,7 +106,7 @@ def test_not_signed_xml_has_no_signature_and_does_not_verify():
     document = fixture("xml-not-signed.xml")
     assert not contains_signature(document)
     with pytest.raises(NetLicensingSignatureError, match="no ds:Signature"):
-        verify_signature(document)
+        verify_signature(document, None, trust_inline_key=True)
     with pytest.raises(NetLicensingSignatureError, match="no ds:Signature"):
         verify_signature(document, PUBLIC)
 
@@ -116,14 +118,14 @@ def test_multiple_signatures_are_rejected():
     assert signature is not None
     doubled = document.replace(b"</eb:Invoice>", signature.group(0) + b"</eb:Invoice>")
     with pytest.raises(NetLicensingSignatureError, match="exactly one ds:Signature element, found 2"):
-        verify_signature(doubled)
+        verify_signature(doubled, None, trust_inline_key=True)
 
 
 @needs_extra
 @pytest.mark.parametrize("name", ["xml-signed-inline-01.xml", "xml-signed-inline-02.xml"])
 def test_signed_inline_verifies_with_embedded_certificate(name):
     assert contains_signature(fixture(name))
-    assert verify_signature(fixture(name)) is None
+    assert verify_signature(fixture(name), None, trust_inline_key=True) is None
 
 
 @needs_extra
@@ -148,7 +150,7 @@ def test_signed_nlic_01_wrong_key_fails():
 @needs_extra
 def test_nlic_without_key_info_needs_a_public_key():
     with pytest.raises(NetLicensingSignatureError, match="no ds:KeyInfo"):
-        verify_signature(NLIC)
+        verify_signature(NLIC, None, trust_inline_key=True)
 
 
 # --- canonicalization guard ---------------------------------------------------------------------------
@@ -181,14 +183,10 @@ def test_subtree_canonicalization_matches_inclusive_c14n():
 
 
 @needs_extra
-def test_signer_reproduces_the_netlicensing_signature():
-    """The test signer is sound: it yields NetLicensing's exact SignatureValue for the same content."""
+def test_signer_output_verifies():
+    """The test signer is sound: what it signs verifies with the matching public key."""
 
-    resigned = sign(unsigned_nlic())
-    original = re.search(rb"<SignatureValue>(.*)</SignatureValue>", NLIC)
-    assert original is not None
-    assert original.group(1) in resigned
-    verify_signature(resigned, PUBLIC)
+    verify_signature(sign(unsigned_nlic()), signing_public_pem())
 
 
 # --- parsing the verified content ---------------------------------------------------------------------
@@ -204,7 +202,7 @@ def test_verify_and_parse_returns_the_signed_envelope():
 @needs_extra
 def test_verify_and_parse_of_a_non_netlicensing_document():
     with pytest.raises(NetLicensingValidationError, match="Not a NetLicensing response"):
-        verify_and_parse(fixture("xml-signed-inline-01.xml"))
+        verify_and_parse(fixture("xml-signed-inline-01.xml"), None, trust_inline_key=True)
 
 
 @needs_extra
@@ -234,13 +232,15 @@ def test_str_bytes_bom_and_whitespace_inputs():
     for document in (text, "﻿" + text, "\n  " + text, b"\xef\xbb\xbf" + NLIC, b"\r\n\t" + NLIC, bytearray(NLIC)):
         verify_signature(document, PUBLIC)
     latin1 = fixture("xml-signed-inline-01.xml")
-    verify_signature(latin1.decode("latin-1"))  # declared ISO-8859-1, given as already-decoded text
+    verify_signature(
+        latin1.decode("latin-1"), None, trust_inline_key=True
+    )  # declared ISO-8859-1, given as already-decoded text
 
 
 @needs_extra
 def test_wrong_input_types():
     with pytest.raises(TypeError):
-        verify_signature(123)  # type: ignore[arg-type]
+        verify_signature(123, None, trust_inline_key=True)  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="public_key must be str or bytes"):
         verify_signature(NLIC, 123)  # type: ignore[arg-type]
 
@@ -330,7 +330,9 @@ def test_attacker_key_in_key_info_is_ignored_when_the_vendor_key_is_pinned():
     )
     forged = unsigned_nlic().replace(b">Msb-DEMO<", b">FORGED<")
     document = sign(forged, private_key_pem=attacker_pem, key_info=_key_info(_certificate(attacker)))
-    verify_signature(document)  # inline mode: integrity only, the attacker's own certificate verifies
+    verify_signature(
+        document, None, trust_inline_key=True
+    )  # inline mode: integrity only, the attacker's own certificate verifies
     with pytest.raises(NetLicensingSignatureError, match="Signature does not verify"):
         verify_and_parse(document, PUBLIC)
 
@@ -341,13 +343,13 @@ def test_attacker_key_in_key_info_is_ignored_when_the_vendor_key_is_pinned():
 @needs_extra
 def test_rsa_sha256_is_accepted():
     document = sign(unsigned_nlic(), signature_method=RSA_SHA256, digest_method=SHA256, canonicalization=C14N)
-    assert verify_and_parse(document, PUBLIC)["items"]["item"][0]["type"] == "ProductModuleValidation"
+    assert verify_and_parse(document, signing_public_pem())["items"]["item"][0]["type"] == "ProductModuleValidation"
 
 
 @needs_extra
 def test_trailing_c14n_transform_is_accepted():
     transforms = f'<Transforms><Transform Algorithm="{ENVELOPED}"/><Transform Algorithm="{C14N}"/></Transforms>'
-    verify_signature(sign(unsigned_nlic(), transforms=transforms), PUBLIC)
+    verify_signature(sign(unsigned_nlic(), transforms=transforms), signing_public_pem())
 
 
 @needs_extra
@@ -390,7 +392,7 @@ def test_trailing_c14n_transform_is_accepted():
 )
 def test_unsupported_algorithms_and_structures_are_refused(options, message):
     with pytest.raises(NetLicensingSignatureError, match=message):
-        verify_signature(sign(unsigned_nlic(), **options), PUBLIC)
+        verify_signature(sign(unsigned_nlic(), **options), signing_public_pem())
 
 
 @needs_extra
@@ -410,7 +412,7 @@ def test_reference_without_uri_and_parameterized_methods_are_refused():
     ]
     for tampered, message in cases:
         with pytest.raises(NetLicensingSignatureError, match=message):
-            verify_signature(tampered, PUBLIC)
+            verify_signature(tampered, signing_public_pem())
 
 
 @needs_extra
@@ -476,7 +478,7 @@ def test_malformed_xml_is_refused(document):
 # --- keys -----------------------------------------------------------------------------------------------
 
 
-def _certificate(private_key, *, days: int = 1):
+def _certificate(private_key, *, days: int = 1, public_key=None):
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes
     from cryptography.x509.oid import NameOID
@@ -487,7 +489,7 @@ def _certificate(private_key, *, days: int = 1):
         x509.CertificateBuilder()
         .subject_name(name)
         .issuer_name(name)
-        .public_key(private_key.public_key())
+        .public_key(public_key or private_key.public_key())
         .serial_number(x509.random_serial_number())
         .not_valid_before(now - timedelta(days=1))
         .not_valid_after(now + timedelta(days=days))
@@ -505,14 +507,16 @@ def _key_info(certificate, *, copies: int = 1) -> str:
 def _test_private_key():
     from cryptography.hazmat.primitives import serialization
 
-    return serialization.load_pem_private_key(fixture("rsa_private.pem"), None)
+    return serialization.load_pem_private_key(signing_key_pem(), None)
 
 
 @needs_extra
 def test_pem_certificate_is_accepted_as_public_key():
     from cryptography.hazmat.primitives import serialization
 
-    pem = _certificate(_test_private_key()).public_bytes(serialization.Encoding.PEM)
+    # a certificate for the key that signed NLIC; who signs the certificate does not matter
+    java_key = serialization.load_pem_public_key(PUBLIC)
+    pem = _certificate(_test_private_key(), public_key=java_key).public_bytes(serialization.Encoding.PEM)
     verify_signature(NLIC, pem)
     verify_signature(NLIC, pem.decode())
 
@@ -520,15 +524,17 @@ def test_pem_certificate_is_accepted_as_public_key():
 @needs_extra
 def test_inline_certificate_verifies_and_key_info_must_hold_exactly_one_certificate():
     certificate = _certificate(_test_private_key())
-    verify_signature(sign(unsigned_nlic(), key_info=_key_info(certificate)))
+    verify_signature(sign(unsigned_nlic(), key_info=_key_info(certificate)), None, trust_inline_key=True)
     two = _key_info(certificate, copies=2)
     with pytest.raises(NetLicensingSignatureError, match="exactly one ds:X509Certificate"):
-        verify_signature(sign(unsigned_nlic(), key_info=two))
+        verify_signature(sign(unsigned_nlic(), key_info=two), None, trust_inline_key=True)
     with pytest.raises(NetLicensingSignatureError, match="found 0"):
-        verify_signature(sign(unsigned_nlic(), key_info="<KeyInfo><KeyName>x</KeyName></KeyInfo>"))
+        verify_signature(
+            sign(unsigned_nlic(), key_info="<KeyInfo><KeyName>x</KeyName></KeyInfo>"), None, trust_inline_key=True
+        )
     bad = "<KeyInfo><X509Data><X509Certificate>AAAA</X509Certificate></X509Data></KeyInfo>"
     with pytest.raises(NetLicensingSignatureError, match="not a valid certificate"):
-        verify_signature(sign(unsigned_nlic(), key_info=bad))
+        verify_signature(sign(unsigned_nlic(), key_info=bad), None, trust_inline_key=True)
 
 
 @needs_extra
@@ -580,7 +586,7 @@ def test_weak_or_mismatched_keys_are_refused():
 def test_tampering_with_the_xpath_selected_content_fails():
     document = fixture("xml-signed-inline-02.xml").replace(b"2011-09-12T08:12:52Z", b"2011-09-12T08:12:53Z", 1)
     with pytest.raises(NetLicensingSignatureError, match="Digest mismatch for reference 1"):
-        verify_signature(document)
+        verify_signature(document, None, trust_inline_key=True)
 
 
 @needs_extra
@@ -616,7 +622,7 @@ def test_xpath_filter2_restrictions(xpath, message):
     # Re-sign so that the structure, not the signature, is what fails.
     signed = _resign(document)
     with pytest.raises(NetLicensingSignatureError, match=message):
-        verify_signature(signed, PUBLIC)
+        verify_signature(signed, signing_public_pem())
 
 
 def _resign(document: bytes) -> bytes:
@@ -649,7 +655,7 @@ def test_filter2_transform_structure_is_checked():
         1,
     )
     with pytest.raises(NetLicensingSignatureError, match="exactly one XPath element"):
-        verify_signature(_resign(bad), PUBLIC)
+        verify_signature(_resign(bad), signing_public_pem())
     only_filter = re.sub(
         rb"<Transform Algorithm=\"http://www.w3.org/2000/09/xmldsig#enveloped-signature\"/>",
         b'<Transform Algorithm="http://www.w3.org/2002/06/xmldsig-filter2">'
@@ -658,7 +664,7 @@ def test_filter2_transform_structure_is_checked():
         count=1,
     )
     with pytest.raises(NetLicensingSignatureError, match="No reference covers the whole document"):
-        verify_signature(_resign(only_filter), PUBLIC)
+        verify_signature(_resign(only_filter), signing_public_pem())
 
 
 # --- internals ------------------------------------------------------------------------------------------
@@ -712,7 +718,7 @@ RELATIVE_NS_CASES = [
 def test_relative_namespace_uris_raise_signature_errors(mutate, pinned):
     document = mutate(sign(unsigned_nlic(), key_info=_key_info(_certificate(_test_private_key()))))
     with pytest.raises(NetLicensingSignatureError, match="Cannot canonicalize"):
-        verify_signature(document, PUBLIC if pinned else None)
+        verify_signature(document, signing_public_pem() if pinned else None, trust_inline_key=not pinned)
 
 
 @needs_extra
@@ -753,16 +759,16 @@ def test_xpath_cost_is_bounded_in_inline_mode(monkeypatch):
     monkeypatch.setattr(etree, "XPath", counting_xpath)
     quadratic = "//*[count(//*[count(//*)=count(//*)])=count(//*)][1]"
     with pytest.raises(NetLicensingSignatureError, match="Unsupported XPath expression"):
-        verify_signature(_inline_doc_with_filter2(4000, quadratic))
+        verify_signature(_inline_doc_with_filter2(4000, quadratic), None, trust_inline_key=True)
     assert compiled == []
     too_long = "/" + "/".join(["*"] * 17)
     with pytest.raises(NetLicensingSignatureError, match="Unsupported XPath expression"):
-        verify_signature(_inline_doc_with_filter2(10, too_long))
+        verify_signature(_inline_doc_with_filter2(10, too_long), None, trust_inline_key=True)
     assert compiled == []
     # A grammar-conforming path on 4000 elements: one linear evaluation (the digest then fails: AAAA).
     started = time.perf_counter()
     with pytest.raises(NetLicensingSignatureError, match="Digest mismatch for reference 1"):
-        verify_signature(_inline_doc_with_filter2(4000, "//ns2:infos"))
+        verify_signature(_inline_doc_with_filter2(4000, "//ns2:infos"), None, trust_inline_key=True)
     assert compiled == ["//ns2:infos"]
     assert time.perf_counter() - started < 5  # generous: the evaluation is linear, this only catches blow-ups
 
@@ -777,7 +783,9 @@ def test_certificate_keys_load_without_touching_the_global_warning_filters():
     before = list(warnings.filters)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        verify_signature(fixture("xml-signed-inline-01.xml"))  # certificate with a non-positive serial number
+        verify_signature(
+            fixture("xml-signed-inline-01.xml"), None, trust_inline_key=True
+        )  # certificate with a non-positive serial number
         inner = list(warnings.filters)
     assert caught == []
     assert inner[0][0] == "always"  # nothing inside verify_signature replaced the caller's filters

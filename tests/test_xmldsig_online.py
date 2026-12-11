@@ -13,7 +13,7 @@ from netlicensing._core import build_request, check_response, make_call, parse_p
 from netlicensing.exceptions import NetLicensingHTTPError, NetLicensingValidationError
 from netlicensing.xmldsig import PUBLIC_KEY_REQUIRED
 from tests.conftest import form_body, validation_envelope
-from tests.xmldsig_helpers import fixture, needs_extra
+from tests.xmldsig_helpers import fixture, needs_extra, signing_public_pem
 
 PUBLIC = fixture("rsa_public.pem").decode()
 SIGNED = fixture("xml-signed-nlic-01.xml")
@@ -309,7 +309,7 @@ def test_deeply_nested_signed_response_is_a_signature_error(make_client, depth):
     document = sign(unsigned) if depth < 256 else unsigned
     client = make_client(_xml(document))
     with pytest.raises(NetLicensingSignatureError, match="nested deeper than 64" if depth < 256 else "Malformed XML"):
-        client.validate("C-1", public_key=PUBLIC)
+        client.validate("C-1", public_key=signing_public_pem())
 
 
 @needs_extra

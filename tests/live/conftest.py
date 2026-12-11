@@ -16,7 +16,7 @@ import httpx
 import pytest
 
 from netlicensing import AsyncNetLicensingClient, NetLicensingClient
-from netlicensing.exceptions import NetLicensingNetworkError, NetLicensingNotFoundError
+from netlicensing.exceptions import NetLicensingHTTPError, NetLicensingNetworkError, NetLicensingNotFoundError
 from tests.live.helpers import (
     DEFAULT_SWEEP_MAX_AGE,
     DEFAULT_WRITE_DELAY,
@@ -133,6 +133,12 @@ def sweep(client: NetLicensingClient, *, now: float | None = None, max_age: floa
     return deleted
 
 
+def is_throttled(error: NetLicensingHTTPError) -> bool:
+    """A 403 that comes from the gateway in front of NetLicensing, not from NetLicensing itself."""
+
+    return error.status_code == 403 and not error.is_netlicensing_response
+
+
 @pytest.fixture(scope="session")
 def live_prefix() -> str:
     """Session-unique number prefix ``PYTEST-<utc-epoch-seconds-base36>-<uuid8>``."""
@@ -151,8 +157,10 @@ def _live_sweep() -> Iterator[None]:
         sweep(client)
     except NetLicensingNetworkError as exc:
         pytest.skip(f"demo service unreachable: {exc}")
-    except Exception as exc:  # throttling (LIVE-1 gateway 403), auth, API errors: do not error every live test
-        pytest.skip(f"live sweep failed, demo account unusable right now: {exc!r}")
+    except NetLicensingHTTPError as exc:
+        if not is_throttled(exc):  # anything else may be a defect of the client: fail
+            raise
+        pytest.skip(f"the gateway throttles the demo account right now: {exc!r}")
     finally:
         client.close()
     yield

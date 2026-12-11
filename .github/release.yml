@@ -5,15 +5,11 @@ changelog:
     authors:
       - dependabot
   categories:
-    - title: "🚀 New Features"
+    - title: "Behaviour change"
+      labels: [breaking-change]
+    - title: "New"
       labels: [enhancement, feature]
-    - title: "🐛 Bug Fixes"
+    - title: "Fixed"
       labels: [bug, fix]
-    - title: "📦 Dependencies"
-      labels: [dependencies]
-    - title: "🏗️ CI / Infrastructure"
-      labels: [ci]
-    - title: "📖 Documentation"
-      labels: [documentation]
-    - title: "🧹 Other Changes"
+    - title: "Other changes"
       labels: ["*"]
