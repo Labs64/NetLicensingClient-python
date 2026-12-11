@@ -41,6 +41,8 @@ class NetLicensingConfig:
 
     def __post_init__(self) -> None:
         _refuse_empty_api_key(self.api_key)
+        if self.api_key and (self.username or self.password):
+            raise NetLicensingValidationError("use an API key or a username and password, not both")
         object.__setattr__(self, "base_url", self.base_url.rstrip("/"))
         if not (math.isfinite(self.max_retry_after) and self.max_retry_after >= 0):
             raise ValueError("max_retry_after must be a finite number >= 0")
@@ -62,14 +64,23 @@ class NetLicensingConfig:
         verify: bool | None = None,
         headers: Mapping[str, str] | None = None,
     ) -> NetLicensingConfig:
-        """Build configuration from explicit arguments and environment defaults."""
+        """Build configuration from explicit arguments and environment defaults.
+
+        Credentials are taken as a whole from one place: if any of ``api_key``, ``username`` or ``password``
+        is passed, none of them is read from the environment. An API key together with a username or
+        password raises :class:`~netlicensing.exceptions.NetLicensingValidationError`.
+        """
 
         _refuse_empty_api_key(api_key)  # before ``or`` below would replace "" with the environment
+        if not (api_key or username or password):
+            api_key = os.getenv("NETLICENSING_API_KEY")
+            username = os.getenv("NETLICENSING_USERNAME")
+            password = os.getenv("NETLICENSING_PASSWORD")
         return cls(
             base_url=base_url or os.getenv("NETLICENSING_BASE_URL") or DEFAULT_BASE_URL,
-            api_key=api_key or os.getenv("NETLICENSING_API_KEY") or None,
-            username=username or os.getenv("NETLICENSING_USERNAME") or None,
-            password=password or os.getenv("NETLICENSING_PASSWORD") or None,
+            api_key=api_key or None,
+            username=username or None,
+            password=password or None,
             vendor_number=vendor_number or os.getenv("NETLICENSING_VENDOR_NUMBER") or None,
             timeout=timeout if timeout is not None else _float_env("NETLICENSING_TIMEOUT", DEFAULT_TIMEOUT),
             connect_timeout=connect_timeout

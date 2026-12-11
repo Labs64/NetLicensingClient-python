@@ -304,7 +304,7 @@ def test_serialize_form_mapping_path():
 def test_str_enum_str_returns_value():
     from netlicensing.models.entities import LicenseeSecretMode, LicensingModel, TokenType
 
-    assert str(LicenseeSecretMode.DISABLED) == "DISABLED"
+    assert str(LicenseeSecretMode.CLIENT) == "CLIENT"
     assert str(LicensingModel.SUBSCRIPTION) == "Subscription"
     assert str(TokenType.SHOP) == "SHOP"
 
@@ -510,7 +510,7 @@ def test_validation_service_delegates_to_licensees(make_client):
 def test_config_repr_hides_secrets():
     from netlicensing.config import NetLicensingConfig
 
-    config = NetLicensingConfig(api_key="SECRET-KEY", username="u", password="SECRET-PASSWORD")
-    text = repr(config)
-    assert "SECRET-KEY" not in text and "SECRET-PASSWORD" not in text
-    assert config.api_key == "SECRET-KEY"
+    with_key = NetLicensingConfig(api_key="SECRET-KEY")
+    with_login = NetLicensingConfig(username="u", password="SECRET-PASSWORD")
+    assert "SECRET-KEY" not in repr(with_key) and "SECRET-PASSWORD" not in repr(with_login)
+    assert with_key.api_key == "SECRET-KEY"

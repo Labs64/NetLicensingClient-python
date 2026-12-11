@@ -255,8 +255,8 @@ async def test_iterate_walks_all_pages(make_async_client, requests_seen):
     assert inspect.isasyncgen(iterator)
     assert [p.number async for p in iterator] == ["P-1", "P-2", "P-3"]
     assert [r.url.params["filter"] for r in requests_seen] == [
-        "active=True;page=0;items=2;sortorder=name;sortdirection=ASC",
-        "active=True;page=1;items=2;sortorder=name;sortdirection=ASC",
+        "active=true;page=0;items=2;sortorder=name;sortdirection=ASC",
+        "active=true;page=1;items=2;sortorder=name;sortdirection=ASC",
     ]
 
 

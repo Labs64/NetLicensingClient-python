@@ -29,7 +29,7 @@ def test_iterate_walks_all_pages(make_client, requests_seen):
 def test_iterate_default_page_size_and_user_filter_merged(make_client, requests_seen):
     client = make_client(_paged_handler([[{"number": "P-1"}]]))
     list(client.products.iterate({"active": True, "page": 7, "items": 3}))
-    assert requests_seen[0].url.params["filter"] == "active=True;page=0;items=100"
+    assert requests_seen[0].url.params["filter"] == "active=true;page=0;items=100"
 
 
 def test_iterate_with_string_filter(make_client, requests_seen):
@@ -41,13 +41,13 @@ def test_iterate_with_string_filter(make_client, requests_seen):
 def test_list_paging_and_sort_args(make_client, requests_seen):
     client = make_client(_paged_handler([[], [], [{"number": "P-1"}]]))
     client.products.list({"active": True}, page=2, items=5, sort_order="name", sort_direction="DESC")
-    assert requests_seen[0].url.params["filter"] == "active=True;page=2;items=5;sortorder=name;sortdirection=DESC"
+    assert requests_seen[0].url.params["filter"] == "active=true;page=2;items=5;sortorder=name;sortdirection=DESC"
 
 
 def test_list_plain_filter_unchanged(make_client, requests_seen):
     client = make_client(_paged_handler([[{"number": "P-1"}]]))
     client.products.list({"active": True})
-    assert requests_seen[0].url.params["filter"] == "active=True"
+    assert requests_seen[0].url.params["filter"] == "active=true"
 
 
 def test_list_invalid_sort_direction(make_client):
@@ -70,4 +70,4 @@ def test_iterate_stops_on_empty_page_even_if_has_next(make_client, requests_seen
 def test_iterate_forwards_sort_args(make_client, requests_seen):
     client = make_client(_paged_handler([[{"number": "P-1"}]]))
     list(client.products.iterate({"active": True}, page_size=10, sort_order="name", sort_direction="DESC"))
-    assert requests_seen[0].url.params["filter"] == "active=True;page=0;items=10;sortorder=name;sortdirection=DESC"
+    assert requests_seen[0].url.params["filter"] == "active=true;page=0;items=10;sortorder=name;sortdirection=DESC"

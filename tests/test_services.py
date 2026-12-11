@@ -39,7 +39,7 @@ def test_product_service_get_list_create_update_delete(make_client, requests_see
     assert client.products.get("P-1").name == "One"
     products = client.products.list({"active": True})
     assert len(products) == 2
-    assert requests_seen[1].url.params["filter"] == "active=True"
+    assert requests_seen[1].url.params["filter"] == "active=true"
     assert client.products.create(number="P-3", active=True).number == "P-3"
     assert form_body(requests_seen[2]) == {"number": "P-3", "active": "true"}
     assert client.products.update("P-1", name="Updated").name == "Updated"

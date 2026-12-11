@@ -41,7 +41,6 @@ Only the latest 1.x release receives security fixes. Python 3.12 or newer is req
   `ROLE_APIKEY_ANALYTICS`, `ROLE_APIKEY_OPERATION`, `ROLE_APIKEY_MAINTENANCE` or
   `ROLE_APIKEY_ADMIN`).
 - Keep API keys and the XML-DSig private key out of source control and logs.
-- For signed validation, pin the vendor public key and check `ValidationResult.ttl` for freshness;
-  see the README section "Signed validation responses".
-- Redact secrets before returning API responses to another user or model (the MCP server does this
-  in its own layer).
+- For signed validation, pin the vendor public key and check `ValidationResult.ttl` for freshness; see
+  [Signing the response](https://netlicensing.io/wiki/signing-the-response).
+- Redact secrets before you pass API responses on to another user or model.

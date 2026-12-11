@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from functools import partial
 from typing import Any
 
@@ -16,10 +17,10 @@ from netlicensing.services.helpers import join_values, merge_fields, merge_paylo
 from netlicensing.xmldsig import PUBLIC_KEY_REQUIRED, _load_public_key, require_extra, verify_and_parse
 
 
-def _verified_validation(body: bytes, *, public_key: str | bytes | None) -> ValidationResult:
+def _verified_validation(body: bytes, *, public_key: str | bytes | None, trust_inline_key: bool) -> ValidationResult:
     """Verify the raw XML response and build the result from its signed content only."""
 
-    return validation_from_response(verify_and_parse(body, public_key))
+    return validation_from_response(verify_and_parse(body, public_key, trust_inline_key=trust_inline_key))
 
 
 class LicenseeCalls(ResourceCalls[Licensee]):
@@ -106,6 +107,9 @@ class LicenseeCalls(ResourceCalls[Licensee]):
         or wrongly signed response raises :class:`~netlicensing.exceptions.NetLicensingSignatureError`.
         ``verify_signature=True`` without ``public_key`` fails closed before any request is sent.
 
+        The server signs only for a client that authenticates with an API key that has a ``privateKey``.
+        A client using a username and password is refused before any request is sent.
+
         ``trust_inline_key=True`` (with no ``public_key``) verifies against the key embedded in the response.
         That proves integrity only, not authenticity: anyone can sign a forged response with their own key.
         It exists for diagnostics and parity with the Java client; never rely on it for licensing decisions.
@@ -137,14 +141,15 @@ class LicenseeCalls(ResourceCalls[Licensee]):
         require_extra()  # fail before sending anything if the extra is missing
         if public_key is not None:
             _load_public_key(public_key)  # a malformed key fails here, before the request is sent
-        return make_call(
-            partial(_verified_validation, public_key=public_key),
+        call = make_call(
+            partial(_verified_validation, public_key=public_key, trust_inline_key=trust_inline_key),
             "POST",
             path,
             data=data,
             headers={"Accept": "application/xml"},
             raw_body=True,
         )
+        return replace(call, signed=True)
 
     def _prepare_transfer(self, /, number: str, source_licensee_number: str) -> Call[bool]:
         return make_call(

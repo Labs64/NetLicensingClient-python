@@ -29,14 +29,11 @@ def _merge_filter(filter_: FilterArg, extras: Mapping[str, str | int]) -> Filter
 
     if not extras:
         return filter_
-    merged: dict[str, str | bool | int | float] = {}
     if isinstance(filter_, str):
-        for part in filter_.split(";"):
-            if part:
-                key, _, value = part.partition("=")
-                merged[key] = value
-    elif filter_ is not None:
-        merged.update(filter_)
+        # The caller's own pairs are kept as written.
+        kept = [part for part in filter_.split(";") if part and part.partition("=")[0] not in extras]
+        return ";".join([*kept, str(encode_filter(extras))])
+    merged: dict[str, str | bool | int | float] = dict(filter_ or {})
     for key in extras:
         merged.pop(key, None)
     merged.update(extras)

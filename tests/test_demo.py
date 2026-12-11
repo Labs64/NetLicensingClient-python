@@ -13,7 +13,7 @@ import pytest
 
 from netlicensing import AsyncNetLicensingClient, NetLicensingClient
 from tests.conftest import envelope, validation_envelope
-from tests.xmldsig_helpers import needs_extra
+from tests.xmldsig_helpers import needs_extra, sign, signing_key_pem, unsigned_nlic
 
 ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("demo_app", ROOT / "demo" / "app.py")
@@ -181,8 +181,6 @@ def test_offline_validate_rejects_wrong_key():
 
 
 def signed_handler(seen: list[httpx.Request]) -> Any:
-    signed = (ROOT / "tests" / "fixtures" / "xmldsig" / "xml-signed-nlic-01.xml").read_bytes()
-
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path.removeprefix("/core/v2/rest/")
         seen.append(request)
@@ -194,6 +192,7 @@ def signed_handler(seen: list[httpx.Request]) -> Any:
             )
         if path.endswith("/validate"):
             assert request.headers["Accept"] == "application/xml"
+            signed = sign(unsigned_nlic())  # with the key the test passes as --private-key
             return httpx.Response(200, content=signed, headers={"Content-Type": "application/xml"}, request=request)
         item = {
             "product": "Product",
@@ -208,11 +207,12 @@ def signed_handler(seen: list[httpx.Request]) -> Any:
 
 
 @needs_extra
-def test_signed_validate_verifies_online_and_cleans_up():
+def test_signed_validate_verifies_online_and_cleans_up(tmp_path):
     from tests.conftest import form_body
 
     seen: list[httpx.Request] = []
-    private_key = ROOT / "tests" / "fixtures" / "xmldsig" / "rsa_private.pem"
+    private_key = tmp_path / "private.pem"
+    private_key.write_bytes(signing_key_pem())
     code, out, _ = run(["signed-validate", "--private-key", str(private_key)], signed_handler(seen))
     assert code == 0
     assert "signature OK" in out and "overall: VALID" in out
