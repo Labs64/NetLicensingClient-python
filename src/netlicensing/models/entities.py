@@ -291,7 +291,7 @@ class License(NetLicensingModel):
 
 
 class Token(NetLicensingModel):
-    read_only_properties: ClassVar[frozenset[str]] = frozenset({"oAuth"})
+    read_only_properties: ClassVar[frozenset[str]] = frozenset({"oAuth", "customerPortalURL"})
 
     active: bool | None = None
     number: str | None = None
@@ -318,7 +318,7 @@ class Token(NetLicensingModel):
 
 
 class Transaction(NetLicensingModel):
-    read_only_properties: ClassVar[frozenset[str]] = frozenset({"dateCreated", "dateClosed", "paymentMethod"})
+    read_only_properties: ClassVar[frozenset[str]] = frozenset({"dateCreated", "dateClosed"})
 
     active: bool | None = None
     number: str | None = None

@@ -31,7 +31,8 @@ Every step in `demo/app.py` links to the API wiki page it demonstrates:
 
 The `demo:demo` account is shared and public, and its gateway throttles writes: about five `lifecycle` runs within
 ten minutes make every write fail with an HTML 403 (`non-NetLicensing response (gateway/proxy?)`).
-`signed-validate` creates six entities, so run it sparingly. Wait ten minutes and retry. If a command cannot
+`signed-validate` creates six entities, so run it sparingly. The demo waits and repeats such a request (up to about
+eleven and a half minutes in total; not with `async`); use your own account to avoid the limit. If a command cannot
 delete something it names it, so you can remove it by hand.
 
 The commands are importable functions that take a client (`cmd_lifecycle(client, args, out)` and so on), and

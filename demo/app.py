@@ -25,11 +25,14 @@ import argparse
 import asyncio
 import dataclasses
 import sys
+import time
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO
+
+import httpx
 
 from netlicensing import (
     ApiKeyRole,
@@ -96,6 +99,33 @@ def build_parser() -> argparse.ArgumentParser:
     offline.add_argument("--file", type=Path, default=DATA_DIR / "Isb-DEMO.xml")
     offline.add_argument("--public-key", type=Path, default=DATA_DIR / "rsa_public.pem")
     return parser
+
+
+# A 403 without a NetLicensing message is taken to come from the gateway in front of NetLicensing, which
+# throttles frequent writes to the shared demo account. The assumption, not verified, is that the gateway
+# rejects such a request before NetLicensing handles it, so that repeating it duplicates nothing.
+# A permission error carries a message and is not retried. The waits add up to eleven and a half minutes.
+class ThrottleRetryClient(httpx.Client):
+    """Overrides ``send`` rather than the transport, so that ``verify`` and the proxy variables still apply."""
+
+    def __init__(self, *, sleep: Callable[[float], None] = time.sleep, **options: Any) -> None:
+        super().__init__(**options)
+        self._sleep = sleep
+
+    def send(self, request: httpx.Request, **options: Any) -> httpx.Response:
+        for seconds in [30, 60, 120, 240, 240]:
+            response = super().send(request, **options)
+            if response.status_code != 403 or "html" not in response.headers.get("content-type", ""):
+                return response
+            response.close()
+            print(f"Throttled by the gateway, retrying in {seconds} s", file=sys.stderr)
+            self._sleep(seconds)
+        return super().send(request, **options)
+
+
+def throttle_retry_client(config: NetLicensingConfig) -> httpx.Client:
+    timeout = httpx.Timeout(config.timeout, connect=config.connect_timeout)
+    return ThrottleRetryClient(verify=config.verify, timeout=timeout)
 
 
 def make_config(args: argparse.Namespace, err: TextIO) -> NetLicensingConfig:
@@ -404,7 +434,7 @@ def main(
         if args.command == "validate" and args.use_async:
             async_factory = async_client_factory or (lambda cfg: AsyncNetLicensingClient(config=cfg))
             return asyncio.run(cmd_validate_async(async_factory(config), args, out))
-        factory = client_factory or (lambda cfg: NetLicensingClient(config=cfg))
+        factory = client_factory or (lambda cfg: NetLicensingClient(config=cfg, http_client=throttle_retry_client(cfg)))
         with factory(config) as client:
             if args.command == "validate":
                 return cmd_validate(client, args, out)

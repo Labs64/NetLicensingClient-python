@@ -20,7 +20,7 @@ CASES = [
             "dateClosed": "2024-01-02T00:00:00Z",
             "paymentMethod": "PAYPAL",
         },
-        {"dateCreated", "dateClosed", "paymentMethod"},
+        {"dateCreated", "dateClosed"},
     ),
     (
         "licenses",
@@ -54,3 +54,5 @@ def test_get_then_update_does_not_resend_read_only(make_client, requests_seen, a
     body = form_body(requests_seen[0])
     assert not forbidden & body.keys()
     assert body["myCustom"] == "keep"
+    if "paymentMethod" in props:
+        assert body["paymentMethod"] == props["paymentMethod"]
