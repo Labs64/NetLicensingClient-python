@@ -25,11 +25,14 @@ import argparse
 import asyncio
 import dataclasses
 import sys
+import time
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO
+
+import httpx
 
 from netlicensing import (
     ApiKeyRole,
@@ -96,6 +99,28 @@ def build_parser() -> argparse.ArgumentParser:
     offline.add_argument("--file", type=Path, default=DATA_DIR / "Isb-DEMO.xml")
     offline.add_argument("--public-key", type=Path, default=DATA_DIR / "rsa_public.pem")
     return parser
+
+
+# The gateway in front of NetLicensing answers an HTML 403 when the shared demo account writes too often.
+# Such a request never reached NetLicensing, so it is safe to repeat. A 403 from NetLicensing itself
+# (a permission error) is not retried. The waits outlast the ten minutes the throttling lasts.
+class ThrottleRetryTransport(httpx.BaseTransport):
+    def __init__(self, inner: httpx.BaseTransport | None = None, sleep: Callable[[float], None] = time.sleep) -> None:
+        self._inner = inner or httpx.HTTPTransport()
+        self._sleep = sleep
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        for seconds in [30, 60, 120, 240, 240]:
+            response = self._inner.handle_request(request)
+            if response.status_code != 403 or "html" not in response.headers.get("content-type", ""):
+                return response
+            response.close()
+            print(f"Throttled by the gateway, retrying in {seconds} s", file=sys.stderr)
+            self._sleep(seconds)
+        return self._inner.handle_request(request)
+
+    def close(self) -> None:
+        self._inner.close()
 
 
 def make_config(args: argparse.Namespace, err: TextIO) -> NetLicensingConfig:
@@ -404,7 +429,7 @@ def main(
         if args.command == "validate" and args.use_async:
             async_factory = async_client_factory or (lambda cfg: AsyncNetLicensingClient(config=cfg))
             return asyncio.run(cmd_validate_async(async_factory(config), args, out))
-        factory = client_factory or (lambda cfg: NetLicensingClient(config=cfg))
+        factory = client_factory or (lambda cfg: NetLicensingClient(config=cfg, transport=ThrottleRetryTransport()))
         with factory(config) as client:
             if args.command == "validate":
                 return cmd_validate(client, args, out)
